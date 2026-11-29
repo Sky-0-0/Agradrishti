@@ -13,7 +13,7 @@ Logs/
 *.log
 
 # ------- Tooling, Caches & Language Servers -------
-.Cache/
+.Database/
 .cache/
 .clangd/
 .ccls-cache/

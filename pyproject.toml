@@ -2,7 +2,18 @@
 name = "Agradrishti"
 version = "0.2.0"
 requires-python = "==3.12.*"
-dependencies = ["numpy", "onnxscript", "orjson", "fastapi", "uvicorn", "jinja2","rich", "scipy", "torch", "zstandard",]
+dependencies = [
+    "numpy",
+    "onnxscript",
+    "orjson",
+    "fastapi",
+    "uvicorn",
+    "jinja2",
+    "rich",
+    "scipy",
+    "torch",
+    "zstandard",
+]
 
 [tool.uv]
 package = false

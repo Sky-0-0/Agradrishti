@@ -1,7 +1,6 @@
 import builtins, itertools, types, numpy, orjson, scipy, scipy.sparse
 from Utilities import Configuration, Database, Logger, Summary, Timer, Transforms
 
-
 # -------- ETL Pipeline -------- #
 class ETL:
     def __init__(self):
@@ -41,33 +40,35 @@ class ETL:
         S["Stations"] = self._TF.Quantize({"Code": STN["Code"]["Forward"], "Name": STN["Name"]["Forward"], "Category": (STC := STN["Category"]["Forward"]), "Zone": STN["Zone"]["Forward"], "Division": STN["Division"]["Forward"], "Location": (Stations["Location"], (-1, 2)), "Platforms": Stations["Platforms"], "LoopLines": STNC[STC], "EPL": Stations["EPL"], "Traffic": MKC["Traffic"]["Stations"][STC]})
 
         # ---- Rolling Stock: Engines ----
-        S["Engines"] = self._TF.Quantize({"Class": (ECF := ENG["Class"]["Forward"]), "Service": ENG["Service"]["Forward"], "Traction": ENG["Traction"]["Forward"], "Power": Engines["Power"], "MPS": Engines["MPS"], "TareWeight": Engines["TareWeight"], "CL": Engines["CL"], "IA": Engines["IA"], "IB": Engines["IB"], "IC": Engines["IC"], "M12": Engines["M12"], "IOH": Engines["IOH"], "POH": Engines["POH"], "IOHMD": Engines["IOHMD"], "POHMD": Engines["POHMD"], "REKM": Engines["REKM"], "FOR": Engines["FOR"], "Haulage": MKC["Haulage"]["Engines"][ECF]})
+        S["Engines"] = self._TF.Quantize({"Class": (ECF := ENG["Class"]["Forward"]), "Service": ENG["Service"]["Forward"], "Traction": ENG["Traction"]["Forward"], "Power": Engines["Power"], "MPS": Engines["MPS"], "TareWeight": Engines["TareWeight"], "Axles": Engines["Axles"], "RegenEfficiency": Engines["RegenEfficiency"], "CL": Engines["CL"], "IA": Engines["IA"], "IB": Engines["IB"], "IC": Engines["IC"], "M12": Engines["M12"], "IOH": Engines["IOH"], "POH": Engines["POH"], "IOHMD": Engines["IOHMD"], "POHMD": Engines["POHMD"], "REKM": Engines["REKM"], "FOR": Engines["FOR"], "Haulage": MKC["Haulage"]["Engines"][ECF]})
 
         # ---- Rolling Stock: Wagons ----
         WM, WCD = MNC["Wagons"][WDF := WCF["Design"]["Forward"]], WC[WDF]
-        S["Wagons"] = self._TF.Quantize({"Class": (WCI := WCF["Class"]["Forward"]), "Accommodation": WCF["Accommodation"]["Forward"], "Design": WDF, "Stock": WCF["Stock"]["Forward"], "AC": (WAC := Wagons["AC"]), "Length": numpy.where(numpy.isnan(WL := Wagons["Length"]), WCD[:, 0], WL), "MPS": numpy.where(numpy.isnan(WS := Wagons["MPS"]), WCD[:, 1], WS), "Axles": WCD[:, 2], "MaxAxleLoad": WCD[:, 3], "TareWeight": numpy.where(numpy.isnan(WT := Wagons["TareWeight"]), numpy.where(WAC, WCD[:, 4], WCD[:, 5]), WT), "Capacity": Wagons["Capacity"], "HotelLoad": numpy.where(numpy.isnan(WH := Wagons["HotelLoad"]), numpy.where(WAC, WCD[:, 6], WCD[:, 8]), WH), "SchA": WM[:, 0], "SchB": WM[:, 1], "IOH": WM[:, 2], "POH": WM[:, 3], "CL": Wagons["CL"], "SchAMD": WM[:, 4], "SchBMD": WM[:, 5], "IOHMD": WM[:, 6], "POHMD": WM[:, 7], "FOR": WM[:, 8], "REKM": Wagons["REKM"], "Traffic": MKC["Traffic"]["Wagons"][WCI], "Haulage": MKC["Haulage"]["Wagons"][WCI]})
+        S["Wagons"] = self._TF.Quantize({"Class": (WCI := WCF["Class"]["Forward"]), "Accommodation": WCF["Accommodation"]["Forward"], "Design": WDF, "Stock": WCF["Stock"]["Forward"], "AC": (WAC := Wagons["AC"]), "Length": numpy.where(numpy.isnan(WL := Wagons["Length"]), WCD[:, 0], WL), "MPS": numpy.where(numpy.isnan(WS := Wagons["MPS"]), WCD[:, 1], WS), "Axles": WCD[:, 2], "MaxAxleLoad": WCD[:, 3], "TareWeight": (WT := numpy.where(numpy.isnan(WT0 := Wagons["TareWeight"]), numpy.where(WAC, WCD[:, 4], WCD[:, 5]), WT0)), "Capacity": numpy.where(WAC, Wagons["Capacity"], numpy.minimum(Wagons["Capacity"], WCD[:, 2] * WCD[:, 3] - WT)), "HotelLoad": numpy.where(numpy.isnan(WH := Wagons["HotelLoad"]), numpy.where(WAC, WCD[:, 6], WCD[:, 8]), WH), "SchA": WM[:, 0], "SchB": WM[:, 1], "IOH": WM[:, 2], "POH": WM[:, 3], "CL": Wagons["CL"], "SchAMD": WM[:, 4], "SchBMD": WM[:, 5], "IOHMD": WM[:, 6], "POHMD": WM[:, 7], "FOR": WM[:, 8], "REKM": Wagons["REKM"], "Haulage": MKC["Haulage"]["Wagons"][WCI]})
 
         # ---- Rolling Stock: Schedules ----
-        S["Schedules"] = self._TF.Quantize({"TrainNo": SCH["TrainNo"]["Forward"], "Station": SCH["Stops|Station"]["Forward"], "Offsets": Schedules["Stops|Offsets"], "Day": Schedules["Stops|Day"], "Arrival": Schedules["Stops|Arrival"], "Departure": Schedules["Stops|Departure"]}); Rakes["Composition"]._shape = (Rakes["Composition"].shape[0], WCI.size)
+        AR0, DP0, OF = Schedules["Stops|Arrival"], Schedules["Stops|Departure"], Schedules["Stops|Offsets"].astype(numpy.intp)
+        (WR := numpy.zeros(AR0.size, dtype = bool))[1:] = (AR0[1:] < DP0[:-1]) | (DP0[:-1] < AR0[:-1]); WR[OF[:-1]] = False
+        CS = numpy.cumsum(WR, dtype = numpy.uint32); DO = (CS - numpy.repeat(CS[OF[:-1]], numpy.diff(OF))) * numpy.uint32(1440)
+        S["Schedules"] = self._TF.Quantize({"TrainNo": SCH["TrainNo"]["Forward"], "Station": SCH["Stops|Station"]["Forward"], "Offsets": Schedules["Stops|Offsets"], "Day": DO // 1440, "Arrival": AR0 + DO, "Departure": DP0 + DO + (DP0 < AR0) * numpy.uint32(1440), "Platform": Schedules["Stops|Platform"]})
 
         # ---- Rolling Stock: Rakes ----
         Rakes["Composition"] = scipy.sparse.csr_array((Rakes["Composition"].data, (numpy.repeat(numpy.arange(NRK := Rakes["Composition"].shape[0]), numpy.diff(Rakes["Composition"].indptr.astype(numpy.intp))), numpy.searchsorted(WCF["Class"]["Reverse"], RK["Composition|Keys"]["Reverse"])[RK["Composition|Keys"]["Forward"]][Rakes["Composition"].indices])), shape=(NRK, WCI.size))
         S["Rakes"] = self._TF.Quantize({"RakeNo": RK["RakeNo"]["Forward"], "Design": RK["Design"]["Forward"], "CDOs": RK["CDOs"]["Forward"], "CDOs|Offsets": Rakes["CDOs|Offsets"], "Trains": RK["Trains"]["Forward"], "Trains|Offsets": Rakes["Trains|Offsets"], "Composition": Rakes["Composition"], "Composition|Keys": RK["Composition|Keys"]["Forward"]})
 
         # ---- Rolling Stock: Trains ----
-        S["Trains"] = self._TF.Quantize({"TrainNo": SCH["TrainNo"]["Forward"], "Name": TRN["Name"]["Forward"], "Type": (T := TRN["Type"]["Forward"]), "Service": (SSVC := CNFG["TrainServices"]["Forward"][T]), "Priority": self._TF.Quantize(C["Services"]["Priorites"])[SSVC], "Frequency": numpy.diff(Trains["Frequency|Offsets"]), "WagonComposition": (WRC := scipy.sparse.csc_array((numpy.ones(RK["Trains"]["Forward"].size, dtype=bool), RK["Trains"]["Forward"], Rakes["Trains|Offsets"]), shape=(TRN["TrainNo"]["Reverse"].size, RK["RakeNo"]["Reverse"].size)) @ Rakes["Composition"]),
-            "Demand": (WRC @ (TW := S["Wagons"]["TareWeight"]))[:, None] + (WRC @ (S["Wagons"]["Axles"] * S["Wagons"]["MaxAxleLoad"] - TW))[:, None] * MKC["Traffic"]["Trains"][T][:, :2]})
+        S["Trains"] = self._TF.Quantize({"TrainNo": SCH["TrainNo"]["Forward"], "Name": TRN["Name"]["Forward"], "Type": (T := TRN["Type"]["Forward"]), "Service": (SSVC := CNFG["TrainServices"]["Forward"][T]), "Priority": self._TF.Quantize(C["Services"]["Priorites"])[SSVC], "Frequency": numpy.diff(Trains["Frequency|Offsets"]), "DM": numpy.fromiter((sum(1 << Configuration["Simulation"]["Days"].index(D) for D in Trains["Frequency"][I:J]) for I, J in zip(Trains["Frequency|Offsets"][:-1], Trains["Frequency|Offsets"][1:])), dtype = numpy.uint8), "WagonComposition": (WRC := scipy.sparse.csc_array((numpy.ones(RK["Trains"]["Forward"].size, dtype = numpy.uint8), RK["Trains"]["Forward"], Rakes["Trains|Offsets"]), shape = (TRN["TrainNo"]["Reverse"].size, RK["RakeNo"]["Reverse"].size)) @ Rakes["Composition"]), "Demand": (WRC @ (TW := S["Wagons"]["TareWeight"]))[:, None] + (WRC @ (S["Wagons"]["Axles"] * S["Wagons"]["MaxAxleLoad"] - TW))[:, None] * MKC["Traffic"]["Trains"][T][:, :2]})
 
         # ---- Infrastructure: Segments ----
         (SM := numpy.ones((STP := SCH["Stops|Station"]["Forward"]).size - 1, dtype = bool))[(OFF := S["Schedules"]["Offsets"])[1:-1] - 1] = False
-        S["Segments"] = self._TF.Quantize({"Source": (SA := SEG["Key|0"]["Forward"]), "Destination": (SB := SEG["Key|1"]["Forward"]), "Line": Segments["Line"], "Group": (G := SEG["Group"]["Forward"]), "Distance": (SD := Segments["Distance"]), "SpeedLimit": (SPD := SC[G]), "TravelTime": SD / SPD,
-            "PI": (SI := numpy.argsort(SK := numpy.minimum(SA, SB) * (NSTN := numpy.uint32(STN["Code"]["Reverse"].size)) + numpy.maximum(SA, SB)))[numpy.searchsorted(SK[SI], numpy.minimum(A := STP[:-1][SM], B := STP[1:][SM]) * NSTN + numpy.maximum(A, B))], "PT": numpy.searchsorted(OFF[1:], numpy.flatnonzero(SM), side='right'), "SK": SK[SI]})
+        S["Segments"] = self._TF.Quantize({"Source": (SA := SEG["Key|0"]["Forward"]), "Destination": (SB := SEG["Key|1"]["Forward"]), "Line": Segments["Line"], "Group": (G := SEG["Group"]["Forward"]), "Distance": (SD := Segments["Distance"]), "Signalling": SEG["Signalling"]["Forward"], "RulingGradient": Segments["RulingGradient"], "SpeedLimit": (SPD := SC[G]), "TravelTime": SD / SPD,
+            "PI": (SI := numpy.argsort(SK := numpy.minimum(SA, SB) * (NSTN := numpy.uint32(STN["Code"]["Reverse"].size)) + numpy.maximum(SA, SB)))[numpy.searchsorted(SK[SI], numpy.minimum(A := STP[:-1][SM], B := STP[1:][SM]) * NSTN + numpy.maximum(A, B))], "PT": numpy.searchsorted(OFF[1:], numpy.flatnonzero(SM), side='right'), "PS": numpy.flatnonzero(SM), "SK": SK[SI], "SO": SI})
 
         # ---- Infrastructure: Graph ----
         S["Graph"] = self._TF.Quantize({"Adjacency": scipy.sparse.coo_array((numpy.ones(SA.size * 2, dtype = bool), (numpy.concatenate([SA, SB]), numpy.concatenate([SB, SA]))), shape = (NSTN, NSTN))})
 
         # ---- Environment: Events ----
-        S["Events"] = self._TF.Quantize({"Name": EVT["Name"]["Forward"], "Window": (Events["Window"], (-1, 2)), "Zones": Events["Zones"], "Services": Events["Services"], "Scale": (Events["Scale"], (-1, 2)), "Probability": (Events["Probability"], (-1, 2))})
+        S["Events"] = self._TF.Quantize({"Name": EVT["Name"]["Forward"], "Category": EVT["Category"]["Forward"], "NoticeWeeks": (Events["NoticeWeeks"], (-1,)), "RecoveryWeeks": (Events["RecoveryWeeks"], (-1,)), "Window": (Events["Window"], (-1, 2)), "Zones": Events["Zones"], "Services": Events["Services"], "Severity": (Events["Severity"], (-1, 2)), "CautionSpeed": (Events["CautionSpeed"], (-1,)), "BlockDuration": (Events["BlockDuration"], (-1, 2)), "AnnualFrequency": (Events["AnnualFrequency"], (-1,))})
 
         self._Log.Step("Initialized: Engines: %s | Events: %s | Rakes: %s | Schedules: %s | Segments: %s | Stations: %s | Trains: %s | Wagons: %s | Encodings: [%s] | Time: [%s]", ENG["Class"]["Reverse"].size, EVT["Name"]["Reverse"].size, RK["RakeNo"]["Reverse"].size, S["Schedules"]["Offsets"].size - 1, len(S["Segments"]["Source"]), STN["Code"]["Reverse"].size, TRN["TrainNo"]["Reverse"].size, WCF["Class"]["Reverse"].size, sum(map(len, ENC.values())), self._T.Split())
 
@@ -91,7 +92,7 @@ class ETL:
                     del C[K]
 
         # -------- Encodings -------- #
-        (TF := Transforms()).Encode(self._Statics, ("Configuration", "NominatedPower", (C := Configuration["Simulation"])["EngineMappings"]["NominatedPower"]),("Configuration", "ServiceNames", C["Services"]["Names"]), ("Configuration", "TrainServices", C["Services"]["TrainServices"]), ("Configuration", "EngineServices", C["Services"]["EngineServices"]),("Configuration", "TrainTypes", C["Services"]["TrainTypes"]) )
+        (TF := Transforms()).Encode(self._Statics, ("Configuration", "NominatedPower", (C := Configuration["Simulation"])["EngineMappings"]["NominatedPower"]), ("Configuration", "ServiceNames", C["Services"]["Names"]), ("Configuration", "TrainServices", C["Services"]["TrainServices"]), ("Configuration", "TrainTypes", C["Services"]["TrainTypes"]))
         self._Statics["Encodings"] = TF.Encodings
 
         # -------- Event Expansion & Bitmask Encoding -------- #

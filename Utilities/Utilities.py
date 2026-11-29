@@ -1,4 +1,4 @@
-import os, sys, atexit, contextlib, types, traceback, warnings, pathlib, time, datetime, itertools, collections, threading, queue, math, logging, sqlite3, orjson, zstandard, numpy, scipy, torch, onnxruntime
+import os, re, sys, atexit, ctypes, contextlib, types, traceback, warnings, pathlib, time, datetime, itertools, collections, threading, queue, math, logging, sqlite3, orjson, zstandard, numpy, scipy, torch, onnxruntime # type: ignore[reportMissingImports]
 from rich.progress import Progress, ProgressColumn, BarColumn, TextColumn, SpinnerColumn, MofNCompleteColumn, TaskProgressColumn
 from rich.text import Text
 from rich.table import Column
@@ -31,9 +31,9 @@ class Logger:
     @staticmethod
     def _ProcessQueue():
         while (Item := Logger._Queue.get()) is not None:
+            M, F, L, MSG, Args, EXC = Item
             try:
-                M, F, L, MSG, Args, EXC = Item
-                FM = MSG if not Args else (MSG % tuple(A if isinstance(A, (int, str, bool)) else Logger._Stringify(A) for A in Args))
+                FM = MSG if not Args else (MSG % tuple(A if isinstance(A, (int, str, bool)) or (isinstance(A, (float, numpy.floating)) and S[-1] in "eEfFgG") else Logger._Stringify(A) for A, S in zip(Args, re.findall(r"%(?!%)[#0\- +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[hlL]?[diouxXeEfFgGcrsab]", MSG))))
                 Logger._Console.out(Line := f"{datetime.datetime.now().strftime('%d/%m/%Y %H:%M:%S')} - [{L}] [{M}] {FM}", highlight=True)
                 if FH := Logger._FileHandlers.get(F): FH.emit(logging.LogRecord(M, logging.INFO, "", 0, Line, (), None))
 
@@ -41,7 +41,7 @@ class Logger:
                     S = [FS for FS in traceback.extract_tb(EXC[2]) if not any(X in FS.filename.lower() for X in ('site-packages', '\\lib\\', 'utilities.py'))] or traceback.extract_tb(EXC[2])[:1]
                     Logger._Console.out(ELine := f"{''.join(traceback.format_list(S[:2] + S[-2:] if len(S) > 4 else S))}{EXC[0].__name__}: {str(EXC[1]).split(chr(10), 1)[0]}", highlight=True)
                     if FH: FH.emit(logging.LogRecord(M, logging.INFO, "", 0, ELine, (), None))
-            except Exception as E: print(f"[Exception] {type(E).__name__}: {E}", flush=True)
+            except Exception as E: TB = traceback.extract_tb(E.__traceback__)[-1]; print(f"[Exception] {type(E).__name__}: {E} | {os.path.basename(TB.filename)}:{TB.lineno} | MSG: {MSG!r} | Args: {len(Args) if Args else 0}", flush = True)
 
     @staticmethod
     def _Stringify(V: LogValue, D: int = 0, M: int = 10, S: set | None = None) -> str:
@@ -50,19 +50,19 @@ class Logger:
             case float() | numpy.floating(): return "NaN" if math.isnan(V) else ("-Inf" if V < 0 else "Inf") if math.isinf(V) else f"{V:.5f}"
             case int() | str() | bool(): return str(V)
 
-            case torch.Tensor(): return f"{V.item():.5f}" if V.numel() == 1 else (f"[Shape: {tuple(V.shape)} | Type: {str(V.dtype).split('.')[-1]} ({V.element_size()}B)]" if V.ndim > 2 or V.numel() > 16 else numpy.array2string(V.detach().cpu().numpy(), max_line_width=sys.maxsize, separator=", ", formatter={"float_kind": lambda X: f"{X:.5f}"}))
+            case torch.Tensor(): return f"{V.item():.5f}" if V.numel() == 1 else (f"[Shape: {tuple(V.shape)} | Type: {str(V.dtype).split('.')[-1]} ({V.element_size()}B)]" if V.ndim > 2 or V.numel() > 64 else numpy.array2string(V.detach().cpu().numpy(), max_line_width=sys.maxsize, separator=", ", formatter={"float_kind": lambda X: f"{X:.5f}"}))
             case numpy.generic() as V: return str(X) if isinstance(X := V.item(), (int, str, bool)) else f"{float(X):.5f}"
             case numpy.ndarray(): return f"[Shape: {V.shape} | Type: {'T' if V.dtype.kind == 'T' else f'{V.dtype.str} ({V.itemsize}B)'}{f' | Distribution: ({V.min():.5f}, {V.mean():.5f}, {V.max():.5f})' if V.dtype.kind in 'biuf' and V.size > 0 else ''}]" if V.ndim > 2 or V.size > 64 else numpy.array2string(V, max_line_width=sys.maxsize, separator=", ", formatter={"float_kind": lambda X: f"{X:.5f}"})
 
             case dict() | list() | tuple() | set() if S is not None and id(V) in S: return f"<Cycle:{type(V).__name__}>"
             case list() | tuple():
-                if len(V) > 32: return f"[{type(V).__name__.capitalize()} | Elements: {', '.join(Logger._Stringify(X, D + 1, M, S) for X in itertools.islice(V, 5))}, ..., {', '.join(Logger._Stringify(X, D + 1, M, S) for X in collections.deque(V, maxlen = 3))} | Size: {len(V)}]"
+                if len(V) > 64: return f"[{type(V).__name__.capitalize()} | Elements: {', '.join(Logger._Stringify(X, D + 1, M, S) for X in itertools.islice(V, 5))}, ..., {', '.join(Logger._Stringify(X, D + 1, M, S) for X in collections.deque(V, maxlen = 3))} | Size: {len(V)}]"
                 (C := S or set()).add(id(V)); return "[" + ", ".join(Logger._Stringify(X, D + 1, M, C) for X in V) + "]"
             case dict():
-                if len(V) > 16: return f"[Dictionary | Keys: {', '.join(str(K) for K in itertools.islice(V.keys(), 5))}, ..., {', '.join(str(K) for K in collections.deque(V.keys(), maxlen = 3))} | Size: {len(V)}]"
+                if len(V) > 64: return f"[Dictionary | Keys: {', '.join(str(K) for K in itertools.islice(V.keys(), 5))}, ..., {', '.join(str(K) for K in collections.deque(V.keys(), maxlen = 3))} | Size: {len(V)}]"
                 (C := S or set()).add(id(V)); return "{" + ", ".join(f"{Logger._Stringify(K, D + 1, M, C)}: {Logger._Stringify(V1, D + 1, M, C)}" for K, V1 in V.items()) + "}"
             case set():
-                if len(V) > 16: return f"[Set | Keys: {', '.join(str(X) for X in itertools.islice(V, 5))}, ..., {', '.join(str(X) for X in collections.deque(V, maxlen = 3))} | Size: {len(V)}]"
+                if len(V) > 64: return f"[Set | Keys: {', '.join(str(X) for X in itertools.islice(V, 5))}, ..., {', '.join(str(X) for X in collections.deque(V, maxlen = 3))} | Size: {len(V)}]"
                 (C := S or set()).add(id(V)); return "[" + ", ".join(Logger._Stringify(X, D + 1, M, C) for X in V) + "]"
 
             case scipy.sparse.sparray(): return f"[Shape: {V.shape} | NNZ: {V.nnz} | Format: {V.format.upper()} | Type: {V.dtype.str} ({V.dtype.itemsize}B)]"
@@ -83,6 +83,29 @@ class Timer:
         if D >= 60.0: return f"{int(D // 60)}M {int(D % 60)}s"
         if D >= 1.0: return f"{D:.2f}s"
         return f"{D * 1000.0:.2f}ms" if D >= 0.001 else f"{Ns / 1000.0:.2f}μs"
+
+# -------- Memory -------- #
+class Memory:
+    __slots__ = ("_R0", "_RS", "_C0", "_CS", "_M", "_H", "_FN")
+    class _I(ctypes.Structure): _fields_ = [("cb", ctypes.c_uint32), ("_", ctypes.c_uint32), ("PR", ctypes.c_size_t), ("R", ctypes.c_size_t), ("__", ctypes.c_size_t * 5), ("PC", ctypes.c_size_t), ("C", ctypes.c_size_t)]
+
+    def __init__(self):
+        (K32 := ctypes.windll.kernel32).GetCurrentProcess.restype = ctypes.c_void_p
+        (FN := K32.K32GetProcessMemoryInfo).argtypes = [ctypes.c_void_p, ctypes.POINTER(Memory._I), ctypes.c_uint32]
+        self._FN, self._M, self._H = FN, Memory._I(cb=ctypes.sizeof(Memory._I)), K32.GetCurrentProcess(); self.Start()
+    def __enter__(self): self.Start(); return self
+    def __exit__(self, *A): pass
+
+    def _Q(self): self._FN(self._H, ctypes.byref(self._M), self._M.cb); return self._M.R, self._M.C
+    def Start(self): self._R0, self._C0 = self._Q(); self._RS, self._CS = self._R0, self._C0
+    def Split(self) -> str: R, C = self._Q(); O = f"R: {self._F(R - self._RS, True)} | C: {self._F(C - self._CS, True)}"; self._RS, self._CS = R, C; return O
+    def Total(self) -> str: return f"R: {self._F((Q := self._Q())[0])} | C: {self._F(Q[1])}"
+
+    def _F(self, B: int, S: bool = False) -> str:
+        P = ("+" if B >= 0 else "-") if S else ""
+        if (V := abs(B)) >= 1_073_741_824: return f"{P}{V / 1_073_741_824.0:.2f}GB"
+        if V >= 1_048_576: return f"{P}{V / 1_048_576.0:.2f}MB"
+        return f"{P}{V / 1024.0:.2f}KB" if V >= 1024 else f"{P}{V}B"
 
 # -------- Loader -------- #
 class Loader:
@@ -158,23 +181,24 @@ class Database:
     def _Denest(D):
         R, S = {}, [(D, "")]
         while S:
-            C, P = S.pop()
+            C, P = S.pop(); CH = []
             for K, V in C.items():
                 Q = f"{P}/{K}" if P else K
                 match V:
-                    case torch.nn.Module() as M: S.append(({"__state_dict__": True, **Transforms.Quantize(M)}, Q))
-                    case dict() as D0 if any(type(VV) is torch.Tensor for VV in D0.values()): S.append(({"__state_dict__": True, **Transforms.Quantize(D0)}, Q))
-                    case dict(): S.append((V, Q))
+                    case torch.nn.Module() as M: CH.append(({"__state_dict__": True, **Transforms.Quantize(M)}, Q))
+                    case dict() as D0 if any(type(VV) is torch.Tensor for VV in D0.values()): CH.append(({"__state_dict__": True, **Transforms.Quantize(D0)}, Q))
+                    case dict(): CH.append((V, Q))
                     case scipy.sparse.sparray() as M: R[f"{Q}/Data"], R[f"{Q}/Indices"], R[f"{Q}/Indptr"], R[f"{Q}/Shape"] = *Transforms.Quantize(M.data, M.indices, M.indptr), numpy.asarray(M.shape)
                     case tuple():
                         for I, A in enumerate(V): R[f"{Q}/{I}"] = A if type(A) is numpy.ndarray else Transforms.Quantize(A)
                     case _: R[Q] = V if type(V) is numpy.ndarray else Transforms.Quantize(V)
+            S.extend(reversed(CH))
         return R
 
     # -------- Reader -------- #
     def Reader(self, Table):
         try: return Database._Nest((R[0], numpy.frombuffer(self._Decompressor.decompress(R[4]), dtype=R[1]).reshape(orjson.loads(R[2]))) for R in self.Connection.execute(f"SELECT KEY, DTYPE, SHAPE, BYTES, BLOB FROM [{Table}]")) # type: ignore[reportOptionalMemberAccess]
-        except sqlite3.OperationalError: return None
+        except sqlite3.OperationalError: return {}
         except Exception as E: raise RuntimeError(f"Reader failed on [{Table}]: {type(E).__name__}: {E}") from E
 
     # -------- Writer -------- #
@@ -257,21 +281,22 @@ class Transforms:
                             if (E := ED.get(C)) and "Reverse" in E: E["Forward"] = Transforms.Quantize(numpy.searchsorted(MR, E.pop("Reverse"))[E["Forward"]])
 
     # -------- Window ------- #
-    def Window(self, *Data):
+    def Window(self, *Data, K = 1):
         L, H, CS = (C := Configuration["Analytics"])["Lookback"], C["Horizon"], C["Chunk"]
-        for W in range(0, Data[0].shape[0] - L - H, CS): yield tuple(torch.from_numpy(A[(W if not IX else W + L):(W if not IX else W + L) + min(CS, Data[0].shape[0] - W - L - H) + (S := L if not IX else H) - 1, :, :]).unfold(0, S, 1).permute(1, 0, 2, 3).reshape(-1, S * A.shape[-1]) for IX, A in enumerate(Data))
+        for W in range(0, (N := Data[0].shape[0] - L - H + 1), CS * K):
+            yield tuple(torch.from_numpy(A[(O := 0 if not IX else L) + W : O + W + min(CS * K, N - W) + (S := L if not IX else H) - 1]).unfold(0, S, K).reshape(-1, S * A.shape[-1]) for IX, A in enumerate(Data))
 
     # -------- Session -------- #
     @staticmethod
     def Session(Payload, Framework, Device, Provider):
-        SO = onnxruntime.SessionOptions(); SO.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_ENABLE_ALL; SO.enable_cpu_mem_arena = SO.enable_mem_pattern = True; SO.log_severity_level = 3
-        match Framework, Device:
-            case ("openvino", D): return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider], provider_options=[{"device_type": str(D).upper()}])
-            case ("onnx", "directml"): return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider], provider_options=[{"device_id": "0"}])
-            case ("torch", "cuda") | ("onnx", "cuda"): return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider], provider_options=[{"device_id": "0", "arena_extend_strategy": "kNextPowerOfTwo"}])
-            case ("onnx", "tensorrt"): return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider], provider_options=[{"trt_engine_cache_enable": "1"}])
-            case ("qnn", "npu"): return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider], provider_options=[{"backend_path": "QnnHtp.dll" if os.name == "nt" else "libQnnHtp.so"}])
-            case _: return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider])
+        SO = onnxruntime.SessionOptions(); SO.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL if Framework == "openvino" else onnxruntime.GraphOptimizationLevel.ORT_ENABLE_ALL; SO.enable_cpu_mem_arena = SO.enable_mem_pattern = True; SO.log_severity_level = 3
+        with Transforms.Nullify():
+            match Framework, Device:
+                case ("openvino", D): return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider], provider_options=[{"device_type": str(D).upper()}])
+                case ("torch", "cuda") | ("onnx", "cuda"): return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider], provider_options=[{"device_id": "0", "arena_extend_strategy": "kNextPowerOfTwo"}])
+                case ("onnx", "tensorrt"): return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider], provider_options=[{"trt_engine_cache_enable": "1"}])
+                case ("qnn", "npu"): return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider], provider_options=[{"backend_path": "QnnHtp.dll" if os.name == "nt" else "libQnnHtp.so"}])
+                case _: return onnxruntime.InferenceSession(Payload, sess_options=SO, providers=[Provider])
 
     # -------- Nullify -------- #
     @staticmethod

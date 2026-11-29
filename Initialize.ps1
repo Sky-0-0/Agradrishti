@@ -5,17 +5,17 @@ if (-not (Get-Command uv -EA SilentlyContinue)) {
 
 uv venv .venv --prompt Agradrishti --python 3.12 --allow-existing
 
-$H = switch ($true) {
-    $IsWindows { (Get-PnpDevice -EA SilentlyContinue).FriendlyName; break }
-    { $IsLinux -and (Get-Command lspci -EA SilentlyContinue) } { lspci; break }
-    { $IsMacOS -and (Get-Command system_profiler -EA SilentlyContinue) } { system_profiler SPDisplaysDataType; break }
+$C, $G, $N = switch ($true) {
+    $IsWindows { (Get-CimInstance Win32_Processor).Name.Trim(); (Get-CimInstance Win32_VideoController).Name.Trim(); (Get-PnpDevice -PresentOnly -EA SilentlyContinue | Where-Object FriendlyName -match 'NPU|AI Boost|Neural').FriendlyName.Trim(); break }
+    $IsLinux { ((Get-Content /proc/cpuinfo -EA SilentlyContinue | Select-String 'model name' | Select-Object -First 1) -replace '^.*:\s*', '').Trim(); ((lspci 2>$null | Select-String 'VGA|3D|Display') -replace '^[^:]+:\s*', '').Trim(); ((lspci 2>$null | Select-String 'Accelerator|Neural|NPU|AI Boost') -replace '^[^:]+:\s*', '').Trim(); break }
+    $IsMacOS { (sysctl -n machdep.cpu.brand_string 2>$null).Trim(); ((system_profiler SPDisplaysDataType 2>$null | Select-String 'Chipset Model:') -replace '^\s*Chipset Model:\s*', '').Trim(); $null; break }
 }
 
 $E = switch ($true) {
-    { Get-Command nvidia-smi -EA SilentlyContinue } { "cuda"; break }
-    { $H -match "Intel.*NPU|Intel.*AI Boost" } { "openvino"; break }
-    { $H -match "Radeon|AMD.*Graphics|Intel.*Graphics" } { "directml"; break }
+    { (Get-Command nvidia-smi -EA SilentlyContinue) -or ("$C $G $N" -match "NVIDIA") } { "cuda"; break }
+    { "$C $G $N" -match "Intel" } { "openvino"; break }
+    default { "cpu" }
 }
 
-uv sync $(if ($E) { "--extra=$E" })
-Write-Host "`nEnvironment instantiated | Framework: $($E ?? 'cpu')"
+uv sync --extra=$E
+Write-Host "`nEnvironment instantiated | Framework: [$E]`n  CPU: $($C -join ', ')$(if ($G) { "`n  GPU: $($G -join ', ')" })$(if ($N) { "`n  NPU: $($N -join ', ')" })"
