@@ -394,7 +394,6 @@ class SimulationEngine:
         FSZ = Features.shape; del Features, FM, FS
         self._Log.Metrics("Tensors: Features: %s | Targets: %s | Tensor Memory: [%s] | Total Memory: [%s] | Tensor Time: [%s] | Total Time: [%s]", FSZ, TSZ, self._M.Split(), self._M.Total(), self._T.Split(), self._T.Elapsed())
 
-
 # -------- Analytics Engine -------- #
 class AnalyticsEngine:
     __slots__ = ("_Log", "_T", "_M", "_TF", "_Snapshot", "_Framework", "_Device", "_Provider", "_TDevice", "_Models", "_Targets", "_Features", "_CTX", "_Evaluations", "_Weights", "_Predictions", "_Encodings")
@@ -443,7 +442,7 @@ class AnalyticsEngine:
 
 # -------- Adjudicator -------- #
 class Adjudicator:
-    __slots__ = ("_Log", "_T", "_M", "_TF", "_Snapshot", "_Evaluations", "_Predictions", "_Manifest",)
+    __slots__ = ("_Log", "_T", "_M", "_TF", "_Snapshot", "_Evaluations", "_Predictions", "_Manifest")
     def __init__(self, Snapshot, Evaluations, Predictions):
         self._Log, self._T, self._M, self._TF, self._Snapshot, self._Evaluations, self._Predictions, self._Manifest = Logger("Adjudicator", "ML"), Timer(), Memory(), Transforms(), Snapshot, Evaluations, Predictions[Snapshot["Instances"]["Trains"]["Timetable"]], {}
         self.Adjudicate()
@@ -454,51 +453,64 @@ class Adjudicator:
         ATT, DET, SAT, UTL, TDIST = self._Predictions[:, 0], self._Predictions[:, 1], self._Predictions[:, 2], self._Predictions[:, 3], (SI["BC"] @ SI["Distance"][SI["PI"]])[TRN["Timetable"]]
         TM, TS = (NRM := self._Snapshot["Tensors"]["Normalizations"]["Targets"])[0].mean(axis=0), NRM[1].ravel()
         SM, AM, DM = TM + 1.0 * TS, TM + 1.4 * TS, TM + 2.1 * TS
+        META, DRVM, NS = {}, numpy.array(Configuration["Adjudicator"]["Drivers"]), numpy.uint32(STN["Code"].size)
 
         # -------- A1 [Scheduled / Immediate Withdrawal — RDSO Codal Life & Repeat-Failure Standard] -------- #
         PLC, FOR, CLS = numpy.concatenate([E["PLC"], W["PLC"]]), numpy.concatenate([E["FOR"], W["FOR"]]), numpy.concatenate([E["Class"], W["Class"] + E["Class"].max() + 1])
-        IMM = (PLC >= 1.00) | ((PLC >= 0.95) & (FOR >= 3) & ((RT := FOR / numpy.maximum(PLC * numpy.concatenate([E["CL"], W["CL"]]) / 52.0, 1.0)) > 2.5 * (CRT := (numpy.bincount(CLS, weights = RT) / numpy.maximum(numpy.bincount(CLS), 1))[CLS])))
-        if (Q := numpy.flatnonzero(IMM | (PLC >= 0.96) | ((PLC >= 0.85) & (FOR >= 3) & (RT > 2.5 * CRT)) | numpy.isin(numpy.arange(PLC.size), TRN["Engines"][:, 0][ATT > DM[0]]))).size and (POOL := numpy.flatnonzero(~numpy.isin(numpy.arange(PLC.size), Q))).size:
-            Q, PSRT = Q[numpy.argsort(-(numpy.concatenate([E["HaulageTariff"][:, 1] * E["REKM"], W["HaulageTariff"][:, 1] * W["REKM"]]) / 52.0)[Q])], POOL[numpy.lexsort((PLC[POOL], CLS[POOL]))]
-            self._Manifest["A1"] = {"ID": numpy.char.add("A1-", numpy.char.add(numpy.where(IE := Q < E["PLC"].size, "L", "W"), numpy.char.zfill(numpy.where(IE, IE.cumsum(), (~IE).cumsum()).astype(str), 4))), "Affected": (IDS := numpy.concatenate([E["RoadNumber"], W["WagonNumber"]]))[Q], "Recommendations": self._TF.Quantize(numpy.column_stack([IMM[Q].view(numpy.uint8), IDS[PSRT[numpy.searchsorted(CLS[PSRT], CLS[Q]).clip(0, PSRT.size - 1)]]]))}
+        IMM = (PLC >= 1.00) | ((PLC >= 0.95) & (FOR >= 3) & ((RT := FOR / numpy.maximum(PLC * numpy.concatenate([E["CL"], W["CL"]]) / 52.0, 1.0)) > 2.5 * (CRT := (numpy.bincount(CLS, weights=RT) / numpy.maximum(numpy.bincount(CLS), 1))[CLS])))
+        if (Q := numpy.flatnonzero(IMM | (PLC >= 0.96) | ((PLC >= 0.85) & (FOR >= 3) & (RT > 2.5 * CRT)) | numpy.isin(numpy.arange(PLC.size), (TEN := TRN["Engines"][:, 0])[ATT > DM[0]]))).size and (POOL := numpy.flatnonzero(~numpy.isin(numpy.arange(PLC.size), Q))).size:
+            Q, PSRT = Q[numpy.argsort(-(IMP1 := numpy.concatenate([E["HaulageTariff"][:, 1] * E["REKM"], W["HaulageTariff"][:, 1] * W["REKM"]]) / 52.0)[Q])], POOL[numpy.lexsort((PLC[POOL], CLS[POOL]))]
+            self._Manifest["A1"] = {"ID": numpy.char.add("A1-", numpy.char.add(numpy.where(IE := Q < E["PLC"].size, "L", "W"), numpy.char.zfill(numpy.where(IE, IE.cumsum(), (~IE).cumsum()).astype(str), 4))), "Affected": (IDS := numpy.concatenate([E["RoadNumber"], W["WagonNumber"]]))[Q], "Recommendations": numpy.column_stack([IMM[Q].view(numpy.uint8), IDS[PSRT[numpy.searchsorted(CLS[PSRT], CLS[Q]).clip(0, PSRT.size - 1)]]])}
+            META["A1"] = (numpy.maximum(PLC[Q] / 0.96, numpy.where(numpy.isin(Q, TEN[ATT > DM[0]]), ATT[numpy.searchsorted(TEN, Q).clip(0, ATT.size - 1)] / max(float(DM[0]), 1e-6), 0.0)), numpy.where(IMM[Q], 2, 1).astype(numpy.uint8), numpy.where(IMM[Q] | (PLC[Q] >= 0.85), 4, 0).astype(numpy.uint8), IMP1[Q])
         self._Log.Metrics("A1: ScheduledWithdrawal: [E: %s | W: %s] | ImmediateWithdrawal: [E: %s | W: %s]", ((SW := ~IMM[Q]) & (IE := Q < E["PLC"].size)).sum(), (SW & ~IE).sum(), (~SW & IE).sum(), (~SW & ~IE).sum())
 
         # -------- A2 [Loco Link — RDSO Zero-Defect Priority Coaching Traction Standard] -------- #
-        if (Q := numpy.flatnonzero((ATT > AM[0]) & (UTL > SM[3]) & (TRN["Priority"] <= 4) & ((TEN := TRN["Engines"][:, 0]) > 0))).size and (AE := numpy.flatnonzero((E["PLC"] < 0.55) & (E["FOR"] == 0))).size:
-            Q = (Q := Q[numpy.argsort(-(E["HaulageTariff"][TEN[Q], 1] * TDIST[Q]))])[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]
+        if (Q := numpy.flatnonzero((ATT > AM[0]) & (UTL > SM[3]) & (TRN["Priority"] <= 4) & (TEN > 0))).size and (AE := numpy.flatnonzero((E["PLC"] < 0.55) & (E["FOR"] == 0))).size:
+            Q = (Q := Q[numpy.argsort(-(IMP2 := E["HaulageTariff"][TEN, 1] * TDIST)[Q])])[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]
             ESRT = AE[numpy.lexsort((E["PLC"][AE], E["Class"][AE]))]
-            self._Manifest["A2"] = {"ID": numpy.char.add("A2-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": self._TF.Quantize(numpy.column_stack([numpy.broadcast_to(2, Q.size), E["RoadNumber"][ESRT[numpy.searchsorted(E["Class"][ESRT], E["Class"][TEN[Q]]).clip(0, ESRT.size - 1)]]]))}
+            self._Manifest["A2"] = {"ID": numpy.char.add("A2-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": numpy.column_stack([numpy.broadcast_to(2, Q.size), E["RoadNumber"][ESRT[numpy.searchsorted(E["Class"][ESRT], E["Class"][TEN[Q]]).clip(0, ESRT.size - 1)]]])}
+            META["A2"] = (ATT[Q] / max(float(AM[0]), 1e-6), numpy.full(Q.size, 1, dtype=numpy.uint8), numpy.zeros(Q.size, dtype=numpy.uint8), IMP2[Q])
         self._Log.Metrics("A2: LocoLink: %s", Q.size)
 
         # -------- A3 [Relief Staging — ART / ARME Critical Failure Readiness Standard] -------- #
         if (Q := numpy.flatnonzero((ATT > DM[0]) & ((SAT > AM[2]) | (DET > DM[1])))).size:
             Q = Q[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]
-            self._Manifest["A3"] = {"ID": numpy.char.add("A3-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": self._TF.Quantize(numpy.column_stack([numpy.broadcast_to(8, Q.size), SCH["Station"][SCH["Offsets"][:-1]][TRN["Timetable"][Q]]]))}
+            self._Manifest["A3"] = {"ID": numpy.char.add("A3-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": numpy.column_stack([numpy.broadcast_to(8, Q.size), SCH["Station"][SCH["Offsets"][:-1]][TRN["Timetable"][Q]]])}
+            META["A3"] = (ATT[Q] / max(float(DM[0]), 1e-6), numpy.full(Q.size, 2, dtype=numpy.uint8), numpy.zeros(Q.size, dtype=numpy.uint8), TDIST[Q] * numpy.maximum(ATT[Q], 0.0))
         self._Log.Metrics("A3: ReliefStaging: %s", Q.size)
+
+        # -------- N3 [Route Diversion — IRPWM USFD IMR Critical Rail Defect & Mean Corridor Saturation] -------- #
+        CSAT = (numpy.bincount(SI["PI"], weights=SI["BC"].T @ (numpy.bincount(TRN["Timetable"], weights=SAT, minlength=SI["BC"].shape[0]) / numpy.maximum(numpy.bincount(TRN["Timetable"], minlength=SI["BC"].shape[0]), 1)), minlength=SI["Source"].size) / numpy.maximum(numpy.bincount(SI["PI"], weights=SI["BC"].T @ numpy.ones(SI["BC"].shape[0]), minlength=SI["Source"].size), 1))[SI["PI"]]
+        DIVT = numpy.zeros(TRN["Type"].size, dtype=bool)
+        if (Q := (FU := numpy.unique(SI["PI"], return_index=True)[1])[(SI["Screening"][FU] > 0.95) | (CSAT[FU] > DM[2])]).size and (Q := Q[numpy.unique(numpy.column_stack([D0 := numpy.minimum(SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]]), D1 := numpy.maximum(SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]])]), axis=0, return_index=True)[1]]).size:
+            DIVT = ((SI["BC"] @ numpy.bincount(SI["PI"][Q], minlength=SI["BC"].shape[1])) > 0)[TRN["Timetable"]]
+            self._Manifest["N3"] = {"ID": numpy.char.add("N3-S", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": numpy.column_stack([SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]]]), "Recommendations": numpy.column_stack([numpy.broadcast_to(5, Q.size), numpy.fromiter((ADJ.indices[ADJ.indptr[S] + numpy.argmin(SI["SCTR"][SI["SO"][numpy.searchsorted(SI["SK"], numpy.minimum(S, (NBRS := ADJ.indices[ADJ.indptr[S]:ADJ.indptr[S+1]])) * NS + numpy.maximum(S, NBRS))]])] for S in SI["Source"][SI["PI"][Q]]), dtype=int, count=Q.size)])}
+            META["N3"] = (numpy.maximum(SI["Screening"][Q] / 0.95, CSAT[Q] / max(float(DM[2]), 1e-6)), numpy.full(Q.size, 2, dtype=numpy.uint8), numpy.where(SI["Screening"][Q] > 0.95, 5, 2).astype(numpy.uint8), SI["Distance"][SI["PI"][Q]] * numpy.maximum(CSAT[Q], 1.0))
+        self._Log.Metrics("N3: RouteDiversion: %s", Q.size)
 
         # -------- N1 [Speed Restriction — IRPWM Track Fatigue & Capacity Caution Order] -------- #
         LPCUM = numpy.maximum.accumulate(numpy.where(numpy.isin(SCH["Station"], numpy.flatnonzero(STN["LoopLines"] > 0)), numpy.arange(SCH["Station"].size), 0))
-        if (Q := (Q := numpy.flatnonzero(((TTHP := SI["TF"][TRN["Timetable"], 6]) > 0.85) | ((SAT > DM[2]) & (ATT > SM[0]))))[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]).size:
-            self._Manifest["N1"] = {"ID": numpy.char.add("N1-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": self._TF.Quantize(numpy.column_stack([numpy.broadcast_to(3, Q.size), numpy.clip(SI["TF"][TRN["Timetable"][Q], 1] * (1.0 - 0.35 * numpy.maximum(TTHP[Q], numpy.maximum(SAT[Q] / max(float(DM[2]), 1e-6), ATT[Q] / max(float(DM[0]), 1e-6)))), 30.0, 75.0)]))}
+        if (Q := (Q := numpy.flatnonzero(~DIVT & (((TTHP := SI["TF"][TRN["Timetable"], 6]) > 0.85) | ((SAT > DM[2]) & (ATT > SM[0])))))[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]).size:
+            self._Manifest["N1"] = {"ID": numpy.char.add("N1-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": numpy.column_stack([numpy.broadcast_to(3, Q.size), numpy.clip(SI["TF"][TRN["Timetable"][Q], 1] * (1.0 - 0.35 * numpy.maximum(TTHP[Q], numpy.maximum(SAT[Q] / max(float(DM[2]), 1e-6), ATT[Q] / max(float(DM[0]), 1e-6)))), 30.0, 75.0)])}
+            META["N1"] = (numpy.maximum(TTHP[Q] / 0.85, SAT[Q] / max(float(DM[2]), 1e-6)), numpy.where(SAT[Q] > DM[2], 2, 1).astype(numpy.uint8), numpy.where(TTHP[Q] > 0.85, 5, 2).astype(numpy.uint8), TDIST[Q] * numpy.maximum(TTHP[Q], 0.5))
         self._Log.Metrics("N1: SpeedRestriction: %s", Q.size)
 
         # -------- N2 [Traffic Regulation — IR Block Working Freight Hold for Coaching Punctuality] -------- #
-        if (Q := (Q := numpy.flatnonzero((SAT > AM[2]) & (DET > AM[1]) & (TRN["Priority"] >= 5)))[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]).size:
-            self._Manifest["N2"] = {"ID": numpy.char.add("N2-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": self._TF.Quantize(numpy.column_stack([numpy.broadcast_to(4, Q.size), SCH["Station"][SCH["Offsets"][:-1]][TRN["Timetable"][Q]]]))}
+        if (Q := (Q := numpy.flatnonzero(~DIVT & (SAT > AM[2]) & (DET > AM[1]) & (TRN["Priority"] >= 5)))[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]).size:
+            self._Manifest["N2"] = {"ID": numpy.char.add("N2-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": numpy.column_stack([numpy.broadcast_to(4, Q.size), SCH["Station"][SCH["Offsets"][:-1]][TRN["Timetable"][Q]]])}
+            META["N2"] = (numpy.maximum(S2R := SAT[Q] / max(float(AM[2]), 1e-6), D2R := DET[Q] / max(float(AM[1]), 1e-6)), numpy.full(Q.size, 1, dtype=numpy.uint8), numpy.where(S2R >= D2R, 2, 1).astype(numpy.uint8), TDIST[Q] * numpy.maximum(DET[Q], 0.0))
         self._Log.Metrics("N2: TrafficRegulation: %s", Q.size)
-
-        # -------- N3 [Route Diversion — IRPWM USFD IMR Critical Rail Defect & Mean Corridor Saturation] -------- #
-        if (Q := (FU := numpy.unique(SI["PI"], return_index=True)[1])[(SI["Screening"][FU] > 0.95) | ((numpy.bincount(SI["PI"], weights = SI["BC"].T @ (numpy.bincount(TRN["Timetable"], weights = SAT, minlength = SI["BC"].shape[0]) / numpy.maximum(numpy.bincount(TRN["Timetable"], minlength = SI["BC"].shape[0]), 1)), minlength = SI["Source"].size) / numpy.maximum(numpy.bincount(SI["PI"], weights = SI["BC"].T @ numpy.ones(SI["BC"].shape[0]), minlength = SI["Source"].size), 1))[SI["PI"][FU]] > DM[2])]).size and (Q := Q[numpy.unique(numpy.column_stack([numpy.minimum(SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]]), numpy.maximum(SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]])]), axis=0, return_index=True)[1]]).size:
-            self._Manifest["N3"] = {"ID": numpy.char.add("N3-S", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": self._TF.Quantize(numpy.column_stack([SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]]])), "Recommendations": self._TF.Quantize(numpy.column_stack([numpy.broadcast_to(5, Q.size), numpy.fromiter((ADJ.indices[ADJ.indptr[S] + numpy.argmin(SI["SCTR"][SI["SO"][numpy.searchsorted(SI["SK"], numpy.minimum(S, (NBRS := ADJ.indices[ADJ.indptr[S]:ADJ.indptr[S+1]])) * numpy.uint32(STN["Code"].size) + numpy.maximum(S, NBRS))]])] for S in SI["Source"][SI["PI"][Q]]), dtype=int, count=Q.size)]))}
-        self._Log.Metrics("N3: RouteDiversion: %s", Q.size)
 
         # -------- S1 [Crossing Priority — IR GR 4.02 Precedence at Loop Stations] -------- #
         PTIDX = numpy.searchsorted(SCH["Offsets"][1:], (SIDX := numpy.lexsort((SCH["Arrival"], SCH["Station"]))), side="right"); Q = numpy.empty(0, dtype=numpy.intp)
         if (CM := (numpy.diff(SCH["Station"][SIDX]) == 0) & (SCH["Arrival"][SIDX][1:] < SCH["Departure"][SIDX][:-1])).any():
             PA, PB = PTIDX[:-1][CM], PTIDX[1:][CM]; LO = numpy.where((PRI := TRN["Priority"][(FR := numpy.searchsorted(TRN["Timetable"], numpy.arange(SCH["Offsets"].size - 1)))] * (1.0 + numpy.maximum(DET[FR], 0.0)) / (1.0 + numpy.maximum(SAT[FR], 0.0)))[PA] > PRI[PB], PA, PB); HI = numpy.where(LO == PA, PB, PA)
             if (VG := (DET[FR[HI]] > AM[1]) | (SAT[FR[HI]] > AM[2])).any():
-                LO, HOLD = LO[VG], numpy.where(STN["LoopLines"][SCH["Station"][SIDX][1:][CM][VG]] > 0, SCH["Station"][SIDX][1:][CM][VG], SCH["Station"][LPCUM[SCH["Offsets"][1:][LO[VG]] - 1]]); LSRT = numpy.argsort(LO); LO, HOLD = LO[LSRT], HOLD[LSRT]
-                if (Q := numpy.unique(LO)).size: self._Manifest["S1"] = {"ID": numpy.char.add("S1-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][FR[Q]], "Recommendations": self._TF.Quantize(numpy.column_stack([numpy.broadcast_to(6, Q.size), HOLD[numpy.searchsorted(LO, Q)]]))}
+                LO, HOLD, HI = LO[VG], numpy.where(STN["LoopLines"][SCH["Station"][SIDX][1:][CM][VG]] > 0, SCH["Station"][SIDX][1:][CM][VG], SCH["Station"][LPCUM[SCH["Offsets"][1:][LO[VG]] - 1]]), HI[VG]; LSRT = numpy.argsort(LO); LO, HOLD, HI = LO[LSRT], HOLD[LSRT], HI[LSRT]
+                if (Q := numpy.unique(LO)).size:
+                    UIDX = numpy.searchsorted(LO, Q)
+                    self._Manifest["S1"] = {"ID": numpy.char.add("S1-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][FR[Q]], "Recommendations": numpy.column_stack([numpy.broadcast_to(6, Q.size), HOLD[UIDX]])}
+                    META["S1"] = (numpy.maximum(S1D := DET[FR[HI[UIDX]]] / max(float(AM[1]), 1e-6), S1S := SAT[FR[HI[UIDX]]] / max(float(AM[2]), 1e-6)), numpy.full(Q.size, 1, dtype=numpy.uint8), numpy.where(S1D >= S1S, 1, 2).astype(numpy.uint8), TDIST[FR[HI[UIDX]]] * numpy.maximum(DET[FR[HI[UIDX]]], 0.0))
         self._Log.Metrics("S1: CrossingPriority: %s", Q.size)
 
         # -------- S2 [Rake Augmentation — IR Coaching (24-Coach / EPL) & Freight (58-Wagon) Load Factor Link] -------- #
@@ -507,41 +519,46 @@ class Adjudicator:
         RMAX, RMIN = numpy.where(IFR := (TRN["Priority"] >= 8), 58, EPL), numpy.where(IFR, 30, 12)
         if (Q := (Q := numpy.flatnonzero((DELTA := numpy.where(UTL > 0.92, numpy.minimum(RMAX, CUR + numpy.ceil((UTL - 0.92) * CUR)), numpy.where((UTL < 0.35) & (CUR > RMIN), numpy.maximum(RMIN, CUR - numpy.ceil((0.35 - UTL) * CUR)), CUR)) - CUR) != 0))[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]).size:
             WCS = TRN["WagonComposition"][Q].tocsr()
-            Q, WDOM = Q[(ORD := numpy.argsort(-(numpy.abs(DELTA[Q]) * TDIST[Q] * (numpy.bincount(W["Class"], weights=W["HaulageTariff"][:, 1]) / numpy.maximum(numpy.bincount(W["Class"]), 1))[(WDOM := numpy.fromiter((WCS.indices[WCS.indptr[I]:WCS.indptr[I+1]][WCS.data[WCS.indptr[I]:WCS.indptr[I+1]].argmax()] for I in range(Q.size)), dtype=int, count=Q.size))])))], WDOM[ORD]
-            self._Manifest["S2"] = {"ID": numpy.char.add("S2-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": self._TF.Quantize(numpy.column_stack([numpy.broadcast_to(7, Q.size), DELTA[Q], WDOM]))}
+            Q, WDOM = Q[(ORD := numpy.argsort(-(IMP2S := numpy.abs(DELTA[Q]) * TDIST[Q] * (numpy.bincount(W["Class"], weights=W["HaulageTariff"][:, 1]) / numpy.maximum(numpy.bincount(W["Class"]), 1))[(WDOM := numpy.fromiter((WCS.indices[WCS.indptr[I]:WCS.indptr[I+1]][WCS.data[WCS.indptr[I]:WCS.indptr[I+1]].argmax()] for I in range(Q.size)), dtype=int, count=Q.size))])))], WDOM[ORD]
+            self._Manifest["S2"] = {"ID": numpy.char.add("S2-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": numpy.column_stack([numpy.broadcast_to(7, Q.size), DELTA[Q], WDOM])}
+            META["S2"] = (numpy.where(UTL[Q] > 0.92, UTL[Q] / 0.92, 0.35 / numpy.maximum(UTL[Q], 1e-3)), numpy.full(Q.size, 0, dtype=numpy.uint8), numpy.full(Q.size, 3, dtype=numpy.uint8), IMP2S[ORD])
         self._Log.Metrics("S2: RakeAugmentation: %s | Attach: %s | Detach: %s", Q.size, (DELTA[Q] > 0).sum(), (DELTA[Q] < 0).sum())
 
         # -------- S3 [Recovery Allowance — IR Working Time Table Engineering/Traffic Slack] -------- #
-        if (Q := numpy.flatnonzero((DET > DM[1]) & ~numpy.isin(TRN["TrainNo"], self._Manifest.get("S1", {}).get("Affected", ())))).size:
+        if (Q := numpy.flatnonzero(~DIVT & (DET > DM[1]) & ~numpy.isin(TRN["TrainNo"], self._Manifest.get("S1", {}).get("Affected", ())))).size:
             Q = Q[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]
-            self._Manifest["S3"] = {"ID": numpy.char.add("S3-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": self._TF.Quantize(numpy.column_stack([numpy.broadcast_to(9, Q.size), numpy.clip(numpy.round(DET[Q] / max(float(DM[1]), 1e-6) * 10.0), 5.0, 20.0)]))}
+            self._Manifest["S3"] = {"ID": numpy.char.add("S3-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": numpy.column_stack([numpy.broadcast_to(9, Q.size), numpy.clip(numpy.round(DET[Q] / max(float(DM[1]), 1e-6) * 10.0), 5.0, 20.0)])}
+            META["S3"] = (DET[Q] / max(float(DM[1]), 1e-6), numpy.full(Q.size, 2, dtype=numpy.uint8), numpy.ones(Q.size, dtype=numpy.uint8), TDIST[Q] * numpy.maximum(DET[Q], 0.0))
         self._Log.Metrics("S3: RecoveryAllowance: %s", Q.size)
 
         # -------- S4 [Crew Staging — IR HOER 9-Hour Duty Notice / 10-Hour Running Limit] -------- #
         CRWCUM = numpy.maximum.accumulate(numpy.where(numpy.isin(SCH["Station"], numpy.flatnonzero(STN["Category"] >= 3)), numpy.arange(SCH["Station"].size), 0))
-        RUN = ((SCH["Arrival"][SCH["Offsets"][1:] - 1] - SCH["Departure"][SCH["Offsets"][:-1]]) % 1440)[TRN["Timetable"]]
-        if (Q := numpy.flatnonzero((DET > SM[1]) & ((RUN + SI["TF"][TRN["Timetable"], 0] * DET) >= 540.0))).size:
+        DUTY = ((SCH["Arrival"][SCH["Offsets"][1:] - 1] - SCH["Departure"][SCH["Offsets"][:-1]]) % 1440)[TRN["Timetable"]] + SI["TF"][TRN["Timetable"], 0] * DET
+        if (Q := numpy.flatnonzero((DET > SM[1]) & (DUTY >= 540.0))).size:
             Q = Q[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]
-            self._Manifest["S4"] = {"ID": numpy.char.add("S4-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": self._TF.Quantize(numpy.column_stack([numpy.broadcast_to(10, Q.size), SCH["Station"][CRWCUM[SCH["Offsets"][1:][TRN["Timetable"][Q]] - 1]]]))}
+            self._Manifest["S4"] = {"ID": numpy.char.add("S4-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": numpy.column_stack([numpy.broadcast_to(10, Q.size), SCH["Station"][CRWCUM[SCH["Offsets"][1:][TRN["Timetable"][Q]] - 1]]])}
+            META["S4"] = (numpy.maximum(S4D := DET[Q] / max(float(SM[1]), 1e-6), S4H := DUTY[Q] / 540.0), numpy.full(Q.size, 0, dtype=numpy.uint8), numpy.where(S4H >= S4D, 5, 1).astype(numpy.uint8), DUTY[Q] * numpy.maximum(DET[Q], 0.0))
         self._Log.Metrics("S4: CrewStaging: %s", Q.size)
 
         # -------- Manifest Resolution -------- #
         ZR, DR, SCR, ENR, ACT = (ENC := self._Snapshot["Encodings"])["Stations"]["Zone"]["Reverse"], ENC["Stations"]["Division"]["Reverse"], ENC["Stations"]["Code"]["Reverse"], ENC["Engines"]["RoadNumber"]["Reverse"], Configuration["Adjudicator"]["Actions"]
         for K, V in self._Manifest.items():
+            SEV, BND, DRV, IMP = META[K]
             match K:
-                case "A1": self._Manifest[K] = {"ID": V["ID"], "Entity": numpy.where(IL := numpy.char.startswith(V["ID"], "A1-L"), ENR[LAF := numpy.where(IL, AF := V["Affected"], 0)], (WNR := ENC["Wagons"]["WagonNumber"]["Reverse"])[WAF := numpy.where(~IL, AF, 0)]), "Action": numpy.where((RC := V["Recommendations"])[:, 0] == 1, ACT[1], ACT[0]), "Target": numpy.where(IL, ENR[numpy.where(IL, RC[:, 1].astype(numpy.intp), 0)], WNR[numpy.where(~IL, RC[:, 1].astype(numpy.intp), 0)]), "Zone": ZR[STN["Zone"][ST := numpy.where(IL, E["Shed"][LIX := ENC["Engines"]["RoadNumber"]["Position"][LAF]], W["Depot"][WIX := ENC["Wagons"]["WagonNumber"]["Position"][WAF]])]], "Division": DR[STN["Division"][ST]], "Details": numpy.where(IL, numpy.char.add("Class: ", numpy.char.add(ENC["Engines"]["Class"]["Reverse"][E["Class"][LIX]], numpy.char.add(" | Shed: ", SCR[ST]))), numpy.char.add("Class: ", numpy.char.add(ENC["Wagons"]["Class"]["Reverse"][W["Class"][WIX]], numpy.char.add(" | Depot: ", SCR[ST]))))}
-                case "N3": self._Manifest[K] = {"ID": V["ID"], "Entity": numpy.char.add(SCR[S0 := (AF := V["Affected"])[:, 0].astype(numpy.intp)], numpy.char.add(" ↔ ", SCR[S1 := AF[:, 1].astype(numpy.intp)])), "Action": numpy.full(AF.shape[0], ACT[5]), "Target": numpy.char.add(SCR[S0], numpy.char.add(" ↔ ", numpy.char.add(SCR[V["Recommendations"][:, 1].astype(numpy.intp)], numpy.char.add(" ↔ ", SCR[S1])))), "Zone": ZR[STN["Zone"][S0]], "Division": DR[STN["Division"][S0]], "Details": numpy.char.add(ENC["Stations"]["Name"]["Reverse"][S0], numpy.char.add(" → ", ENC["Stations"]["Name"]["Reverse"][S1]))}
+                case "A1": self._Manifest[K] = {"ID": V["ID"], "Entity": numpy.where(IL := numpy.char.startswith(V["ID"], "A1-L"), ENR[LAF := numpy.where(IL, AF := V["Affected"], 0)], (WNR := ENC["Wagons"]["WagonNumber"]["Reverse"])[WAF := numpy.where(~IL, AF, 0)]), "Action": numpy.where((RC := self._TF.Quantize(V["Recommendations"]))[:, 0] == 1, ACT[1], ACT[0]), "Target": numpy.where(IL, ENR[numpy.where(IL, RC[:, 1].astype(numpy.intp), 0)], WNR[numpy.where(~IL, RC[:, 1].astype(numpy.intp), 0)]), "Zone": ZR[STN["Zone"][ST := numpy.where(IL, E["Shed"][LIX := ENC["Engines"]["RoadNumber"]["Position"][LAF]], W["Depot"][WIX := ENC["Wagons"]["WagonNumber"]["Position"][WAF]])]], "Division": DR[STN["Division"][ST]], "Details": numpy.where(IL, numpy.char.add("Class: ", numpy.char.add(ENC["Engines"]["Class"]["Reverse"][E["Class"][LIX]], numpy.char.add(" | Shed: ", SCR[ST]))), numpy.char.add("Class: ", numpy.char.add(ENC["Wagons"]["Class"]["Reverse"][W["Class"][WIX]], numpy.char.add(" | Depot: ", SCR[ST]))))}
+                case "N3": self._Manifest[K] = {"ID": V["ID"], "Entity": numpy.char.add(SCR[S0 := (AF := self._TF.Quantize(V["Affected"]))[:, 0].astype(numpy.intp)], numpy.char.add(" ↔ ", SCR[S1 := AF[:, 1].astype(numpy.intp)])), "Action": numpy.full(AF.shape[0], ACT[5]), "Target": numpy.char.add(SCR[S0], numpy.char.add(" ↔ ", numpy.char.add(SCR[(RC := self._TF.Quantize(V["Recommendations"]))[:, 1].astype(numpy.intp)], numpy.char.add(" ↔ ", SCR[S1])))), "Zone": ZR[STN["Zone"][S0]], "Division": DR[STN["Division"][S0]], "Details": numpy.char.add(ENC["Stations"]["Name"]["Reverse"][S0], numpy.char.add(" → ", ENC["Stations"]["Name"]["Reverse"][S1]))}
                 case _:
                     match K:
-                        case "A2": TRG = ENR[(RC := V["Recommendations"])[:, 1].astype(numpy.intp)]
-                        case "N1": TRG = numpy.char.add((RC := V["Recommendations"])[:, 1].astype(int).astype(str), " km/h")
-                        case "S2": TRG = numpy.char.add(numpy.where((RC := V["Recommendations"])[:, 1] > 0, "+", ""), numpy.char.add(RC[:, 1].astype(int).astype(str), numpy.char.add(" × ", ENC["Wagons"]["Class"]["Reverse"][RC[:, 2].astype(numpy.intp)])))
-                        case "S3": TRG = numpy.char.add((RC := V["Recommendations"])[:, 1].astype(int).astype(str), " min")
-                        case _: TRG = SCR[(RC := V["Recommendations"])[:, 1].astype(numpy.intp)]
+                        case "A2": TRG = ENR[(RC := self._TF.Quantize(V["Recommendations"]))[:, 1].astype(numpy.intp)]
+                        case "N1": TRG = numpy.char.add((RC := self._TF.Quantize(V["Recommendations"]))[:, 1].astype(int).astype(str), " km/h")
+                        case "S2": TRG = numpy.char.add(numpy.where((RC := self._TF.Quantize(V["Recommendations"]))[:, 1] > 0, "+", ""), numpy.char.add(RC[:, 1].astype(int).astype(str), numpy.char.add(" × ", ENC["Wagons"]["Class"]["Reverse"][RC[:, 2].astype(numpy.intp)])))
+                        case "S3": TRG = numpy.char.add((RC := self._TF.Quantize(V["Recommendations"]))[:, 1].astype(int).astype(str), " min")
+                        case _: TRG = SCR[(RC := self._TF.Quantize(V["Recommendations"]))[:, 1].astype(numpy.intp)]
                     self._Manifest[K] = {"ID": V["ID"], "Entity": ENC["Trains"]["TrainNo"]["Reverse"][AF := V["Affected"]], "Action": numpy.full(AF.shape[0], ACT[int(RC[0, 0])]), "Target": TRG, "Zone": ZR[STN["Zone"][ST := SCH["Station"][SCH["Offsets"][:-1]][TRN["Timetable"][P := ENC["Trains"]["TrainNo"]["Position"][AF]]]]], "Division": DR[STN["Division"][ST]], "Details": numpy.char.add(ENC["Trains"]["Type"]["Reverse"][TRN["Type"][P]], numpy.char.add(" | ", ENC["Configuration"]["TrainServices"]["Reverse"][TRN["Service"][P]]))}
+            self._Manifest[K] |= {"Severity": self._TF.Quantize(SEV), "Band": BND, "Driver": DRVM[DRV], "Impact": self._TF.Quantize(IMP)}
+        del META
 
         self._Log.Metrics("Decisions: %s | Total: %s | Memory: [%s] | Time: [%s]", len(self._Manifest), sum(len(V["ID"]) for V in self._Manifest.values()), self._M.Total(), self._T.Elapsed())
-
         return self._Manifest
 
 # -------- Dashboard -------- #
@@ -552,8 +569,9 @@ class Dashboard:
         self._Application = self._Build()
 
     def _Build(self):
-        Application = FastAPI()
-        HTML = jinja2.Environment(loader = jinja2.BaseLoader()).from_string(Configuration["Dashboard"]["HTML"]).render(CSS=Configuration["Dashboard"]["CSS"], JS=jinja2.Environment(loader = jinja2.BaseLoader()).from_string(Configuration["Dashboard"]["JS"]).render(MANIFEST=self._Manifest.decode(), EVALUATIONS=self._Evaluations.decode(), THRESHOLDS=orjson.dumps(Configuration["Dashboard"]["Thresholds"]).decode()), MC=len(Configuration["Dashboard"]["Thresholds"]), TC=len(Configuration["Analytics"]["Targets"]))
+        Application, C = FastAPI(), Configuration["Dashboard"]
+        HTML = jinja2.Environment(loader=jinja2.BaseLoader()).from_string(C["HTML"]).render(CSS = C["CSS"],
+            JS = jinja2.Environment(loader=jinja2.BaseLoader()).from_string(C["JS"]).render(MANIFEST = self._Manifest.decode(), EVALUATIONS = self._Evaluations.decode(), THRESHOLDS = orjson.dumps(C["Thresholds"]).decode(), ZONES = orjson.dumps(C["Zones"]).decode(), DIVISIONS = orjson.dumps(C["Divisions"]).decode()), MC = len(C["Thresholds"]), TC = len(Configuration["Analytics"]["Targets"]))
         Application.get("/")(lambda: HTMLResponse(HTML))
         Application.get("/Manifest")(lambda: Response(self._Manifest, media_type="application/json"))
         Application.get("/Evaluations")(lambda: Response(self._Evaluations, media_type="application/json"))

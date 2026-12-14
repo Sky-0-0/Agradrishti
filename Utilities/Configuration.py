@@ -92,129 +92,480 @@ Configuration = {
 
     "Adjudicator": {
         "Actions": ("ScheduledWithdrawal", "ImmediateWithdrawal", "LocoLink", "SpeedRestriction", "TrafficRegulation", "RouteDiversion", "CrossingPriority", "RakeAugmentation", "ReliefStaging", "RecoveryAllowance", "CrewStaging"),
+        "Drivers": ("Attrition", "Detention", "Saturation", "Utilization", "CodalLife", "Track/Duty"),
     },
 
     "Dashboard": {
+        "Thresholds": ((0.62, 0.48), (0.68, 0.52), (0.72, 0.58), (0.28, 0.18), (0.90, 0.80)),
         "Zones": {
             "CR": "Central Railway", "ECR": "East Central Railway", "ECoR": "East Coast Railway", "ER": "Eastern Railway", "KR": "Konkan Railway", "NCR": "North Central Railway",
             "NER": "North Eastern Railway", "NFR": "Northeast Frontier Railway", "NR": "Northern Railway", "NWR": "North Western Railway", "SCR": "South Central Railway", "SCoR": "South Coast Railway",
             "SECR": "South East Central Railway", "SER": "South Eastern Railway", "SR": "Southern Railway", "SWR": "South Western Railway", "WCR": "West Central Railway", "WR": "Western Railway"
         },
-
         "Divisions": {
             "AGC": "Agra", "ADI": "Ahmedabad", "ADRA": "Adra", "AII": "Ajmer", "ALP": "Alipurduar", "AMB": "Ambala", "ASN": "Asansol", "BKN": "Bikaner", "BPL": "Bhopal", "BSB": "Varanasi", "BSL": "Bhusawal", "BSP": "Bilaspur", "BVP": "Bhavnagar", "BRC": "Vadodara", "BZA": "Vijayawada", "CKP": "Chakradharpur", "CSMT": "Mumbai CSMT", "DLI": "Delhi", "DNR": "Danapur", "DDU": "Pt. Deen Dayal Upadhyaya",
             "DHN": "Dhanbad", "FZR": "Firozpur", "GNT": "Guntur", "GTL": "Guntakal", "HWH": "Howrah", "HYB": "Hyderabad", "IZZ": "Izzatnagar", "JAT": "Jammu Tawi", "JBP": "Jabalpur", "JHS": "Jhansi", "JP": "Jaipur", "JU": "Jodhpur", "KIR": "Katihar", "KOTA": "Kota", "KUR": "Khurda Road", "KTA": "Kota", "KAWR": "Karwar", "KGP": "Kharagpur", "LKO": "Lucknow", "LJN": "Lucknow NER", "LDM": "Lumding", "MAS": "Chennai",
             "MDU": "Madurai", "MLDT": "Malda", "MB": "Moradabad", "MMCT": "Mumbai Central", "MYS": "Mysuru", "BLR": "Bengaluru", "NGP": "Nagpur", "NED": "Nanded", "PRYJ": "Prayagraj", "PAL": "Palakkad", "PUNE": "Pune", "R": "Raipur", "RN": "Ratnagiri", "RTM": "Ratlam", "RGDA": "Rayagada", "RJT": "Rajkot", "RNC": "Ranchi", "RNY": "Rangiya", "SA": "Salem", "SBP": "Sambalpur",
             "SC": "Secunderabad", "SDAH": "Sealdah", "SPJ": "Samastipur", "SEE": "Sonpur", "SBC": "Bengaluru City", "SUR": "Solapur", "TPJ": "Tiruchchirappalli", "TSK": "Tinsukia", "TVC": "Thiruvananthapuram", "UBL": "Hubballi", "UMB": "Ambala", "VGLJ": "VGL Jhansi Junction", "VSKP": "Visakhapatnam"
         },
-        # Sorted: Thresholds [Operational Priority] | Elements: (Excellent, Marginal) | Order: Concordance, Sensitivity, Discrimination, MASE, Wasserstein
-        "Thresholds": ((0.62, 0.48), (0.68, 0.52), (0.72, 0.58), (0.28, 0.18), (0.90, 0.80)),
 
-        "HTML": """<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agradrishti</title><style>{{ CSS | safe }}</style></head><body><div id="App">
-            <header id="HDR"><b>Agradrishti</b><div style="display:flex;gap:6px;align-items:center;flex:1"><button class="FTab Active" data-f="All">All</button><button class="FTab" data-f="A">Asset</button><button class="FTab" data-f="N">Network</button><button class="FTab" data-f="S">Schedule</button><button class="BtnExport" id="XBTN">↓ Export</button></div></header>
-            <div id="SkeletonScreen"><div style="display:grid;grid-template-columns:repeat({{ MC }},1fr);gap:10px">{% for _ in range(MC) %}<div class="Skeleton" style="height:88px"></div>{% endfor %}</div><div style="display:grid;grid-template-columns:repeat({{ TC }},1fr);gap:10px">{% for _ in range(TC) %}<div class="Skeleton" style="height:80px"></div>{% endfor %}</div>
+        "HTML": """<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Agradrishti — Predictive Operations Intelligence</title><script src="https://cdn.tailwindcss.com"></script><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"><style>{{ CSS | safe }}</style></head><body class="min-h-screen"><div class="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-7">
+            <header class="pb-5 border-b border-[#232730]">
+                <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+                    <div>
+                        <h1 class="text-2xl sm:text-[26px] font-semibold tracking-tight text-[#F3F4F6]">Agradrishti — Predictive Operations Intelligence</h1>
+                        <p id="hSub" class="mt-1.5 text-sm text-[#9CA3AF]">4-Week Temporal CNN Forecast &amp; Traceable Operational Adjudication across Indian Railways</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5 self-start lg:self-end">
+                        <span id="hPill" class="inline-flex items-center px-3 py-1.5 rounded-[6px] bg-[#13161C] border border-[#232730] text-xs mono text-[#E7E2D8]">— Decisions · 10 Classes</span>
+                        <button type="button" id="XBTN" class="inline-flex items-center px-3.5 py-1.5 rounded-[6px] bg-[#E7E2D8] text-[#090A0D] text-xs font-semibold hover:opacity-90 transition cursor-pointer">↓ Export JSON</button>
+                    </div>
+                </div>
+            </header>
 
+            <div id="SkeletonScreen" class="space-y-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">{% for _ in range(MC) %}<div class="Skeleton h-24 rounded-[6px]"></div>{% endfor %}</div>
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6"><div class="lg:col-span-7 Skeleton h-64 rounded-[6px]"></div><div class="lg:col-span-5 Skeleton h-64 rounded-[6px]"></div></div>
+                <div class="Skeleton h-52 rounded-[6px]"></div>
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6"><div class="lg:col-span-7 Skeleton h-96 rounded-[6px]"></div><div class="lg:col-span-5 Skeleton h-96 rounded-[6px]"></div></div>
+            </div>
 
-            <div class="Skeleton" style="height:220px"></div></div>
-            <main id="AppMain" style="display:none"><section id="Health"><div class="SHdr"><span>Model Health</span><hr></div><div class="Grid" id="KPIGrid"></div></section><section id="Targets"><div class="SHdr"><span>Target Confidence</span><hr></div><div class="Strip" id="TargetStrip"></div></section><section id="Manifest"><div class="SHdr"><span>Decision Manifest</span><hr></div><table class="MTable"><thead><tr><th>ID</th><th>Affected Entity</th><th>Action</th><th>Recommendation</th></tr></thead><tbody id="MB"></tbody></table><div class="PG" id="MPG"><span class="PGINF">Showing <b id="MST">0</b>–<b id="MED">0</b> of <b id="MTotal">0</b></span><div class="PGCTL"><button class="PGBTN" id="MPV" disabled>← Prev</button><div class="PGS" id="MNums"></div><button class="PGBTN" id="MNext">Next →</button></div></div><section id="Detail"><div class="SHdr"><span>Inspection & Trace</span><hr></div><div id="DP"><p class="NoSel">Select a row to inspect</p></div></section></section></main></div>
-            <script>{{ JS | safe }}</script></body></html>""",
+            <main id="AppMain" style="display:none" class="space-y-7">
+                <section id="kpis" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"></section>
 
-        "CSS": """@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap');
-            :root{--Bg:#0a0c0f;--Sur:#111318;--Bdr:#1e2229;--ACC:#e8ff47;--INF:#47c5ff;--WARN:#ffaa47;--ALT:#ff6b47;--MUTE:#4a5260;--Txt:#d4dae6;--Dim:#6b7585}
-            *,::before,::after{box-sizing:border-box;margin:0;padding:0}
-            body{background:var(--Bg);color:var(--Txt);font-family:'DM Mono',monospace;font-size:13px;line-height:1.4}
-            body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(255,255,255,.012) 2px 4px);pointer-events:none;z-IDX:9999}
-            ::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:var(--Bg)}::-webkit-scrollbar-thumb{background:var(--Bdr);border-radius:2px}
-            header{position:sticky;top:0;z-IDX:100;background:color-mix(in srgb,var(--Bg) 95%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--Bdr);padding:0 28px;display:flex;align-items:center;gap:16px;height:56px}
-            header b{font-family:'Syne',sans-serif;font-weight:800;font-size:15px;letter-spacing:.08em;color:var(--ACC);text-transform:uppercase;flex-shrink:0}
-            #App main,#SkeletonScreen{padding:24px 28px;display:flex;flex-direction:column;gap:28px}
-            .SHdr{display:flex;align-items:center;gap:12px}
-            .SHdr span{font-family:'Syne',sans-serif;font-weight:700;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--Dim)}
-            .SHdr hr{flex:1;height:1px;border:0;background:var(--Bdr)}
-            .Label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--Dim)}
-            .PGBTN,.FTab,.BtnExport,.PagNum{font-family:'DM Mono',monospace;font-size:10px;border-radius:2px;cursor:pointer;transition:all .15s ease}
-            .BtnExport{background:transparent;border:1px solid var(--ACC);color:var(--ACC);font-size:11px;letter-spacing:.08em;padding:5px 14px;text-transform:uppercase;margin-left:auto}
-            .FTab,.PagNum{background:transparent;border:1px solid var(--Bdr);color:var(--Dim);letter-spacing:.1em;text-transform:uppercase;padding:5px 14px}
-            .PagNum{min-width:24px;height:24px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center}
-            .FTab:hover,.FTab.Active,.PagNum:hover,.PagNum.Active,.PGBTN:hover:not(:disabled){border-color:var(--ACC);color:var(--ACC);background:color-mix(in srgb,var(--ACC) 8%,transparent)}
-            #Health .Grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-            .KPI,.TCard,.DPanel{background:var(--Sur);border:1px solid var(--Bdr);border-radius:4px;position:relative;overflow:hidden}
-            .KPI{padding:16px 18px}
-            .KPI::after,.TCard::after{content:'';position:absolute;bottom:0;inset-x:0;height:2px}
-            .KPI::after{background:var(--Ka,var(--MUTE))}
-            .TCard::after{background:var(--INF)}
-            .KPI b{font-family:'Syne',sans-serif;font-weight:700;font-size:28px;color:var(--Txt);line-height:1;display:block;margin:4px 0}
-            .Badge,.DTag,.DActions{display:inline-block;border-radius:2px;letter-spacing:.06em}
-            .Badge{font-size:9px;padding:2px 6px;margin-top:6px;background:color-mix(in srgb,var(--Ba,var(--MUTE)) 15%,transparent);color:var(--Ba,var(--MUTE))}
-            #Targets .Strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-            .TCard{padding:14px 16px}
-            .TName{font-family:'Syne',sans-serif;font-weight:700;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--Dim);margin-bottom:10px}
-            .TMetrics{display:flex;gap:14px}
-            .TMetric,.DField{display:flex;flex-direction:column;gap:2px}
-            .TMetric span:first-child,.DField span:first-child{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--Dim)}
-            .TMetric span:last-child,.DField span:last-child{font-family:'Syne',sans-serif;font-weight:700;font-size:14px;color:var(--Txt)}
-            .MTable{width:100%;border-collapse:collapse}
-            .MTable th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--Dim);text-align:left;padding:8px 12px;border-bottom:1px solid var(--Bdr);font-weight:400}
-            .MTable td{padding:9px 12px;border-bottom:1px solid color-mix(in srgb,var(--Bdr) 60%,transparent);font-size:12px;color:var(--Txt);cursor:pointer}
-            .MTable tr:hover td{background:rgba(255,255,255,.02)}
-            .MTable tr.Selected td{background:color-mix(in srgb,var(--ACC) 5%,transparent);border-bottom-color:color-mix(in srgb,var(--ACC) 20%,transparent)}
-            .DTag{padding:2px 7px;font-size:10px;font-weight:500}
-            .DTag-A{background:color-mix(in srgb,var(--ACC) 15%,transparent);color:var(--ACC);border:1px solid color-mix(in srgb,var(--ACC) 30%,transparent)}
-            .DTag-N{background:color-mix(in srgb,var(--INF) 15%,transparent);color:var(--INF);border:1px solid color-mix(in srgb,var(--INF) 30%,transparent)}
-            .DTag-S{background:color-mix(in srgb,#c084fc 15%,transparent);color:#c084fc;border:1px solid color-mix(in srgb,#c084fc 30%,transparent)}
-            .DPanel{padding:20px}
-            .DHeader{display:flex;align-items:center;gap:12px;margin-bottom:16px}
-            .DGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-            .DActions{font-size:10px;padding:3px 8px;background:color-mix(in srgb,var(--ALT) 12%,transparent);color:var(--ALT);border:1px solid color-mix(in srgb,var(--ALT) 25%,transparent)}
-            .NoSel{color:var(--MUTE);font-size:12px;padding:24px;text-align:center}
-            @keyframes Shimmer{to{background-position:200% 0}}
-            .Skeleton{background:linear-gradient(90deg,var(--Sur) 25%,var(--Bdr) 50%,var(--Sur) 75%) 0 0/200% 100%;animation:Shimmer 1.5s infinite;border-radius:4px}
-            .PG{display:flex;align-items:center;justify-content:space-between;padding-top:10px;margin-top:8px;border-top:1px solid color-mix(in srgb,var(--Bdr) 60%,transparent);font-size:11px;color:var(--Dim)}
-            .PGINF b{color:var(--Txt);font-weight:500}
-            .PGCTL{display:flex;align-items:center;gap:6px}
-            .PGBTN{background:var(--Sur);border:1px solid var(--Bdr);color:var(--Txt);padding:4px 10px}
-            .PGBTN:disabled{color:var(--MUTE);border-color:var(--Bdr);cursor:not-allowed;opacity:.4}
-            .PGS{display:flex;gap:4px}""",
+                <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                    <div class="lg:col-span-7 card overflow-hidden flex flex-col">
+                        <div class="px-5 py-4 border-b border-[#232730] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div><h2 class="text-base font-semibold text-[#F3F4F6]">Target Confidence Matrix</h2><p class="text-xs text-[#9CA3AF] mt-0.5">Select Overall or any forecast target to inspect skill against threshold bands</p></div>
+                            <span class="text-xs mono text-[#6B7280]">Out-of-Sample Evaluation</span>
+                        </div>
+                        <div class="overflow-x-auto flex-1">
+                            <table class="w-full text-left border-collapse">
+                                <thead><tr class="border-b border-[#232730] text-[11px] font-medium uppercase tracking-wider text-[#6B7280]"><th class="py-3 pl-4 pr-3">Stratum / Target</th><th class="py-3 px-2.5 text-right">Concordance</th><th class="py-3 px-2.5 text-right">Sensitivity</th><th class="py-3 px-2.5 text-right">Discrimination</th><th class="py-3 px-2.5 text-right">MASE</th><th class="py-3 pl-2.5 pr-4 text-right">Wasserstein</th></tr></thead>
+                                <tbody id="mBody" class="divide-y divide-[#232730] text-xs"></tbody>
+                            </table>
+                        </div>
+                    </div>
 
-        "JS": """const MNF={{ MANIFEST | safe }}, EVL={{ EVALUATIONS | safe }}, THS={{ THRESHOLDS | safe }};
-                const CLR=['#e8ff47','#ffaa47','#ff6b47'], MTR=['Concordance','Sensitivity','Discrimination','MASE','Wasserstein'], BND=['Excellent','Marginal','Degraded'];
-                const FMT = V => (Number(V) * 100).toFixed(1) + '%';
-                const BNDF = (V, [E, M]) => V >= E ? 0 : V >= M ? 1 : 2;
-                const $ = ID => document.getElementById(ID);
-                $('KPIGrid').innerHTML = MTR.map((K, I) => { const B = BNDF(EVL.General[K], THS[I]), C = CLR[B]; return `<div class="KPI" style="--Ka:${C}"><span class="Label">${K}</span><b>${FMT(EVL.General[K])}</b><span class="Badge" style="--Ba:${C}">${BND[B]}</span></div>`; }).join('');
-                $('TargetStrip').innerHTML = Object.entries(EVL.Targets).map(([N, T]) => `<div class="TCard"><div class="TName">${N}</div><div class="TMetrics">${MTR.map(K => `<div class="TMetric"><span>${K}</span><span>${FMT(T[K])}</span></div>`).join('')}</div></div>`).join('');
+                    <div class="lg:col-span-5 card p-5 flex flex-col justify-between">
+                        <div>
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#232730]">
+                                <div><h3 id="cTitle" class="text-sm font-semibold text-[#F3F4F6]">—</h3><p id="cSub" class="text-xs text-[#9CA3AF] mt-0.5">—</p></div>
+                                <div class="inline-flex items-center gap-1.5 self-start sm:self-center">
+                                    <button type="button" class="pill-btn md active" data-v="sel">Selected Row</button>
+                                    <button type="button" class="pill-btn md" data-v="all">All 4 Targets</button>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-4 mt-4 mb-4 text-xs text-[#9CA3AF]">
+                                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#10B981]"></span> Excellent</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#F59E0B]"></span> Marginal</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#EF4444]"></span> Degraded</span>
+                            </div>
+                            <div id="chart" class="py-1"></div>
+                        </div>
+                        <div class="mt-5 pt-4 border-t border-[#232730]"><p class="text-xs leading-relaxed text-[#9CA3AF]"><span class="font-medium text-[#E7E2D8]">Key Finding:</span> <span id="finding"></span></p></div>
+                    </div>
+                </section>
 
-                const FMN = Object.values(MNF).flatMap(D => D?.ID?.map((ID, I) => ({ ID, UNT: D.Entity?.[I] ?? '—', ACT: D.Action?.[I] ?? '—', TRG: D.Target?.[I] ?? '—', Zone: D.Zone?.[I] ?? '—', Division: D.Division?.[I] ?? '—', Details: D.Details?.[I] ?? '—' })) ?? []);
-                let ROW = null, CTG = 'All', PAG = 1, PSZ = 20, FLT = [];
-                const PBTS = (P, M) => { if (M <= 7) return Array.from({length: M}, (_, I) => `<button class="PagNum ${P === I + 1 ? 'Active' : ''}" data-p="${I + 1}">${I + 1}</button>`).join(''); let S = Math.max(2, P - 1), E = Math.min(M - 1, P + 1); if (P <= 3) { S = 2; E = 4; } else if (P >= M - 2) { S = M - 3; E = M - 1; } return `<button class="PagNum ${P === 1 ? 'Active' : ''}" data-p="1">1</button>` + (S > 2 ? '<span class="PagEllipsis">…</span>' : '') + Array.from({length: E - S + 1}, (_, I) => `<button class="PagNum ${P === S + I ? 'Active' : ''}" data-p="${S + I}">${S + I}</button>`).join('') + (E < M - 1 ? '<span class="PagEllipsis">…</span>' : '') + `<button class="PagNum ${P === M ? 'Active' : ''}" data-p="${M}">${M}</button>`; };
+                <section class="card p-5 sm:p-6">
+                    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-[#232730]">
+                        <div><h2 class="text-base font-semibold text-[#F3F4F6]">Adjudication Distribution &amp; Causal Attribution</h2><p class="text-xs text-[#9CA3AF] mt-0.5">Decision volume and breach breakdown across rule classes, primary drivers, and &sigma;-threshold bands (click any bar to filter manifest)</p></div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" class="pill-btn dist-btn active" data-d="class">By Decision Class</button>
+                            <button type="button" class="pill-btn dist-btn" data-d="driver">By Primary Driver</button>
+                            <button type="button" class="pill-btn dist-btn" data-d="band">By Threshold Band</button>
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 my-4 text-xs">
+                        <div class="flex flex-wrap items-center gap-5 text-[#9CA3AF]">
+                            <span class="inline-flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-[#F59E0B]"></span>Asset (A1–A3)</span>
+                            <span class="inline-flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-[#3B82F6]"></span>Network (N1–N3)</span>
+                            <span class="inline-flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-[#10B981]"></span>Schedule (S1–S4)</span>
+                        </div>
+                        <div id="distSummary" class="mono text-xs text-[#E7E2D8]"></div>
+                    </div>
+                    <div id="distBars" class="space-y-3 mt-4"></div>
+                </section>
 
-                const Render = () => {
-                    FLT = CTG === 'All' ? FMN : FMN.filter(R => R.ID[0] === CTG); const TOT = FLT.length;
-                    if (!TOT) { $('MB').innerHTML = '<tr><td colspan="4" class="NoSel">No Decisions Made</td></tr>'; $('MPG').style.display = 'none'; return; }
-                    $('MPG').style.display = 'flex'; const MAX = Math.ceil(TOT / PSZ) || 1; if (PAG > MAX) PAG = MAX; const IDX = (PAG - 1) * PSZ, SLC = FLT.slice(IDX, IDX + PSZ);
-                    $('MB').innerHTML = SLC.map((R, I) => `<tr data-i="${IDX + I}" class="${ROW === (IDX + I) ? 'Selected' : ''}"><td><span class="DTag DTag-${R.ID[0]}">${R.ID}</span></td><td>${R.UNT}</td><td>${R.ACT}</td><td>${R.TRG}</td></tr>`).join('');
-                    $('MNums').innerHTML = PBTS(PAG, MAX); $('MST').innerText = IDX + 1; $('MED').innerText = Math.min(IDX + PSZ, TOT); $('MTotal').innerText = TOT; $('MPV').disabled = PAG === 1; $('MNext').disabled = PAG === MAX;
-                };
+                <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div class="lg:col-span-7 card overflow-hidden">
+                        <div class="p-5 border-b border-[#232730] space-y-3">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div><h2 class="text-base font-semibold text-[#F3F4F6]">Adjudication Decision Manifest</h2><p id="tCount" class="text-xs text-[#9CA3AF] mt-0.5"></p></div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <div class="inline-flex items-center gap-1 pr-2 border-r border-[#232730]" id="grpTabs">
+                                        <button type="button" class="pill-btn grp-btn active" data-g="All">All</button>
+                                        <button type="button" class="pill-btn grp-btn" data-g="A">Asset</button>
+                                        <button type="button" class="pill-btn grp-btn" data-g="N">Network</button>
+                                        <button type="button" class="pill-btn grp-btn" data-g="S">Schedule</button>
+                                    </div>
+                                    <div class="inline-flex items-center gap-1" id="bndTabs">
+                                        <button type="button" class="pill-btn bnd-btn active" data-b="ALL">All Bands</button>
+                                        <button type="button" class="pill-btn bnd-btn" data-b="2">Danger (2.1&sigma;)</button>
+                                        <button type="button" class="pill-btn bnd-btn" data-b="1">Alert (1.4&sigma;)</button>
+                                        <button type="button" class="pill-btn bnd-btn" data-b="0">Standard (1.0&sigma;)</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                <input type="search" id="MSearch" class="flex-1 bg-[#090A0D] border border-[#232730] focus:border-[#E7E2D8] rounded-[4px] px-3 py-1.5 text-xs text-[#F3F4F6] placeholder-[#6B7280] outline-none" placeholder="Search Decision ID, Loco/Wagon/Train No., Station, Zone, Division, or Action…">
+                                <button type="button" id="ResetBtn" class="pill-btn hidden">Reset Filters</button>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead><tr class="border-b border-[#232730] text-[11px] font-medium uppercase tracking-wider text-[#6B7280]"><th class="py-3 pl-4 pr-3">Decision &amp; Entity</th><th class="py-3 px-2.5">Zone</th><th class="py-3 px-2.5">Driver</th><th class="py-3 px-2.5">Recommendation</th><th class="py-3 px-2.5 text-right">Severity</th><th class="py-3 pl-2.5 pr-4 text-right">Band</th></tr></thead>
+                                <tbody id="MB" class="divide-y divide-[#232730] text-xs"></tbody>
+                            </table>
+                        </div>
+                        <div class="px-4 py-3 border-t border-[#232730] flex flex-wrap items-center justify-between gap-2 text-xs text-[#9CA3AF]" id="MPG">
+                            <span>Showing <b id="MST" class="text-[#F3F4F6] mono">0</b>–<b id="MED" class="text-[#F3F4F6] mono">0</b> of <b id="MTotal" class="text-[#F3F4F6] mono">0</b></span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" class="pill-btn" id="MPV" disabled>← Prev</button>
+                                <div class="flex items-center gap-1" id="MNums"></div>
+                                <button type="button" class="pill-btn" id="MNext">Next →</button>
+                            </div>
+                        </div>
+                    </div>
 
-                $('MB').addEventListener('click', EVT => {
-                    const TRG = EVT.target.closest('tr'); if (!TRG?.dataset.i) return; ROW = +TRG.dataset.i; const R = FLT[ROW]; if (!R) return;
-                    $('DP').innerHTML = `<div class="DPanel"><div class="DHeader"><span class="DTag DTag-${R.ID[0]}">${R.ID}</span></div><div class="DGrid"><div class="DField"><span>Decision ID</span><span>${R.ID}</span></div><div class="DField"><span>Affected Entity</span><span>${R.UNT}</span></div><div class="DField"><span>Action</span><span>${R.ACT}</span></div><div class="DField"><span>Recommendation</span><span>${R.TRG}</span></div>${Object.entries(R).map(([K, V]) => ['ID','UNT','ACT','TRG'].includes(K) ? '' : `<div class="DField"><span>${K}</span><span>${V}</span></div>`).join('')}</div></div>`;
-                    Render();
-                });
+                    <div class="lg:col-span-5 card p-5 lg:sticky lg:top-6" id="DP">
+                        <p class="py-12 text-center text-xs text-[#6B7280]">Select a decision row to inspect its operational trace</p>
+                    </div>
+                </section>
 
-                $('MPV').onclick = () => { if (PAG > 1) { PAG--; Render(); } };
-                $('MNext').onclick = () => { PAG++; Render(); };
-                $('MPG').addEventListener('click', EVT => { if (EVT.target.classList.contains('PagNum')) { PAG = +EVT.target.dataset.p; Render(); } });
-                if ($('HDR')) { $('HDR').addEventListener('click', EVT => { if (!EVT.target.classList.contains('FTab')) return; CTG = EVT.target.dataset.f; ROW = null; PAG = 1; document.querySelectorAll('.FTab').forEach(T => T.classList.toggle('Active', T === EVT.target)); Render(); }); }
+                <footer class="text-[11px] text-[#6B7280] leading-relaxed">Agradrishti Batch Decision-Support Pipeline · Thresholds S / A / D calibrated at training mean + 1.0&sigma; / 1.4&sigma; / 2.1&sigma; · Quantized manifest sorted by normalized breach severity.</footer>
+            </main>
+        </div><script>{{ JS | safe }}</script></body></html>""",
 
-                $('XBTN').onclick = async () => {
-                    const DAT = JSON.stringify({ Manifest: MNF, Evaluations: EVL }, null, 2), NAM = `Agradrishti_${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`;
-                    if (window.showSaveFilePicker) { try { const HND = await showSaveFilePicker({ suggestedName: NAM, types: [{ accept: { 'application/json': ['.json'] } }] }); const WRT = await HND.createWritable(); await WRT.write(DAT); await WRT.close(); return; } catch {} }
-                    const URL_ = URL.createObjectURL(new Blob([DAT], { type: 'application/json' })); Object.assign(document.createElement('a'), { href: URL_, download: NAM }).click(); URL.revokeObjectURL(URL_);
-                };
+        "CSS": """:root{--bg-canvas:#090A0D;--bg-surface:#13161C;--bg-surface-hover:#191D26;--border-hairline:#232730;--accent-stone:#E7E2D8;--accent-stone-ink:#090A0D;--text-primary:#F3F4F6;--text-secondary:#9CA3AF}
+        *{box-sizing:border-box}
+        body{background-color:var(--bg-canvas);color:var(--text-primary);font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;margin:0}
+        .mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,monospace;font-variant-numeric:tabular-nums}
+        .card{background-color:var(--bg-surface);border:1px solid var(--border-hairline);border-radius:6px}
+        .pill-btn{font-size:.75rem;font-weight:500;padding:.375rem .75rem;border-radius:4px;border:1px solid var(--border-hairline);background-color:transparent;color:var(--text-secondary);cursor:pointer;transition:background-color .15s ease,color .15s ease,border-color .15s ease}
+        .pill-btn:hover:not(:disabled){color:var(--text-primary);border-color:#343A46}
+        .pill-btn.active{background-color:var(--accent-stone);color:var(--accent-stone-ink);border-color:var(--accent-stone);font-weight:600}
+        .pill-btn:disabled{opacity:.35;cursor:not-allowed}
+        .matrix-row,.triage-row{border-left:3px solid transparent;cursor:pointer;transition:background-color .12s ease,border-color .12s ease}
+        .matrix-row:hover,.triage-row:hover{background-color:var(--bg-surface-hover)}
+        .matrix-row.selected,.triage-row.selected{background-color:#171B24;border-left-color:var(--accent-stone)}
+        .bar-smooth{transition:width .28s cubic-bezier(.22,1,.36,1)}
+        @keyframes Shimmer{to{background-position:200% 0}}
+        .Skeleton{background:linear-gradient(90deg,#13161C 25%,#191D26 50%,#13161C 75%) 0 0/200% 100%;animation:Shimmer 1.5s infinite;border:1px solid #232730}
+        ::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-track{background:#090A0D}::-webkit-scrollbar-thumb{background:#232730;border-radius:3px}""",
 
-                Render(); $('SkeletonScreen').style.display = 'none'; $('AppMain').style.display = 'flex';"""
-         },
+        "JS": """const MNF={{ MANIFEST | safe }}, EVL={{ EVALUATIONS | safe }}, THS={{ THRESHOLDS | safe }}, ZNS={{ ZONES | safe }}, DVS={{ DIVISIONS | safe }};
+        const MTR=['Concordance','Sensitivity','Discrimination','MASE','Wasserstein'];
+        const BND_LBL=['Excellent','Marginal','Degraded'], BND_CLR=['#10B981','#F59E0B','#EF4444'];
+        const SEV_BND={2:{lbl:'Danger (2.1σ)',short:'Danger',cls:'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/30',txt:'text-[#EF4444]'},1:{lbl:'Alert (1.4σ)',short:'Alert',cls:'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/30',txt:'text-[#F59E0B]'},0:{lbl:'Standard (1.0σ)',short:'Standard',cls:'bg-[#E7E2D8]/10 text-[#E7E2D8] border-[#E7E2D8]/25',txt:'text-[#F3F4F6]'}};
+        const CLS_META={
+            A1:{name:'Scheduled / Immediate Withdrawal',grp:'A',std:'RDSO Codal Life & Repeat-Failure Standard'},
+            A2:{name:'Loco Link Reassignment',grp:'A',std:'RDSO Zero-Defect Priority Coaching Traction'},
+            A3:{name:'ART / ARME Relief Staging',grp:'A',std:'Critical Failure Readiness Standard'},
+            N1:{name:'Speed Restriction Caution Order',grp:'N',std:'IRPWM Track Fatigue & Capacity Order'},
+            N2:{name:'Traffic Regulation Freight Hold',grp:'N',std:'IR Block Working Coaching Punctuality'},
+            N3:{name:'Corridor Route Diversion',grp:'N',std:'IRPWM USFD IMR Critical Rail Defect'},
+            S1:{name:'Crossing Loop Precedence',grp:'S',std:'IR GR 4.02 Precedence at Loop Stations'},
+            S2:{name:'Rake Composition Augmentation',grp:'S',std:'IR Coaching (24-Coach/EPL) & Freight (58-Wagon)'},
+            S3:{name:'Working Time Table Recovery Slack',grp:'S',std:'IR WTT Engineering & Traffic Allowance'},
+            S4:{name:'Crew Relief Staging Notice',grp:'S',std:'IR HOER 9-Hr Duty / 10-Hr Running Limit'}
+        };
+        const $ = I => document.getElementById(I);
+        const PCT = V => (Number(V) * 100).toFixed(1) + '%';
+        const BARW = V => Math.max(2, Math.min(100, Number(V) * 100)).toFixed(1);
+        const BAND = (V, [E, M]) => Number(V) >= E ? 0 : Number(V) >= M ? 1 : 2;
+        const Tog = (C, El, Fn) => { document.querySelectorAll('.' + C).forEach(B => B.classList.toggle('active', B === El)); Fn(); };
+
+        $('kpis').innerHTML = MTR.map((K, I) => {
+            const V = Number(EVL.General[K]), [E, M] = THS[I], B = BAND(V, [E, M]), C = BND_CLR[B];
+            return `<div class="card p-5">
+                <div class="flex items-center justify-between"><span class="text-xs font-medium text-[#9CA3AF]">${K}</span><span class="w-2.5 h-2.5 rounded-full" style="background:${C}"></span></div>
+                <div class="mt-2.5 flex items-baseline gap-2.5"><span class="text-2xl sm:text-[28px] font-semibold mono text-[#F3F4F6]">${PCT(V)}</span><span class="text-xs mono" style="color:${C}">${BND_LBL[B]}</span></div>
+                <p class="mt-2 text-xs text-[#9CA3AF]">Target &ge; ${PCT(E)} <span class="text-[#6B7280] mono">(Min ${PCT(M)})</span></p>
+            </div>`;
+        }).join('');
+
+        const MATRIX = [
+            { lbl: 'Overall Aggregate', sub: 'Network-Wide Mean', vals: EVL.General, isTarget: false },
+            ...Object.entries(EVL.Targets || {}).map(([N, V]) => ({ lbl: N, sub: '4-Week Horizon Target', vals: V, isTarget: true }))
+        ];
+        const S = { M: 0, V: 'sel', D: 'class', G: 'All', B: 'ALL', C: 'ALL', DRV: 'ALL', Q: '', PAG: 1, PSZ: 20, I: 0 };
+
+        const RenderMatrix = () => {
+            $('mBody').innerHTML = MATRIX.map((R, I) => {
+                const X = I === S.M;
+                const TDs = MTR.map((K, J) => {
+                    const V = Number(R.vals[K]), B = BAND(V, THS[J]), C = BND_CLR[B];
+                    return `<td class="py-3 px-2.5 text-right mono font-medium" style="color:${B === 0 ? '#F3F4F6' : C}">${PCT(V)}</td>`;
+                }).join('');
+                return `<tr class="matrix-row ${X ? 'selected' : ''}" data-mi="${I}">
+                    <td class="py-3 pl-4 pr-3 font-medium ${X ? 'text-[#E7E2D8]' : 'text-[#F3F4F6]'}">${R.isTarget ? '<span class="text-[#6B7280] mr-1">&bull;</span>' : ''}${R.lbl}<span class="block text-[10px] mono font-normal text-[#6B7280]">${R.sub}</span></td>
+                    ${TDs}
+                </tr>`;
+            }).join('');
+        };
+
+        const RenderChart = () => {
+            const R = MATRIX[S.M];
+            if (S.V === 'sel') {
+                $('cTitle').textContent = R.lbl;
+                $('cSub').textContent = `${R.sub} · Threshold ticks show Marginal & Excellent cutoffs`;
+                $('chart').innerHTML = `<div class="space-y-3.5">${MTR.map((K, I) => {
+                    const V = Number(R.vals[K]), [E, M] = THS[I], B = BAND(V, [E, M]), C = BND_CLR[B];
+                    return `<div>
+                        <div class="flex items-baseline justify-between text-xs mb-1.5"><span class="font-medium text-[#F3F4F6]">${K}</span><span class="mono"><strong style="color:${C}">${PCT(V)}</strong><span class="text-[#6B7280] ml-1.5">(${BND_LBL[B]})</span></span></div>
+                        <div class="relative h-5 bg-[#090A0D] border border-[#232730] rounded-[4px] flex items-center">
+                            <div class="bar-smooth h-full rounded-l-[3px] opacity-85" style="width:${BARW(V)}%;background-color:${C}"></div>
+                            <div class="absolute top-0 bottom-0 w-[2px] bg-[#9CA3AF]" style="left:${BARW(M)}%" title="Marginal: ${PCT(M)}"></div>
+                            <div class="absolute top-0 bottom-0 w-[2px] bg-[#F3F4F6]" style="left:${BARW(E)}%" title="Excellent: ${PCT(E)}"></div>
+                        </div>
+                    </div>`;
+                }).join('')}</div>`;
+            } else {
+                $('cTitle').textContent = 'All 4 Forecast Targets (Side-by-Side)';
+                $('cSub').textContent = 'Concordance / Sensitivity / Discrimination across targets';
+                $('chart').innerHTML = `<div class="space-y-3.5">${MATRIX.filter(X => X.isTarget).map(T => {
+                    const C0 = Number(T.vals.Concordance), C1 = Number(T.vals.Sensitivity), C2 = Number(T.vals.Discrimination);
+                    return `<div>
+                        <div class="flex items-center justify-between text-xs mb-1"><span class="font-medium text-[#F3F4F6]">${T.lbl}</span><span class="mono text-[11px] text-[#9CA3AF]"><span class="text-[#3B82F6]">${PCT(C0)}</span> / <span class="text-[#F59E0B]">${PCT(C1)}</span> / <strong class="text-[#10B981]">${PCT(C2)}</strong></span></div>
+                        <div class="space-y-1">
+                            <div class="h-1.5 bg-[#090A0D] rounded-sm overflow-hidden"><div class="bar-smooth h-full bg-[#3B82F6]" style="width:${BARW(C0)}%"></div></div>
+                            <div class="h-1.5 bg-[#090A0D] rounded-sm overflow-hidden"><div class="bar-smooth h-full bg-[#F59E0B]" style="width:${BARW(C1)}%"></div></div>
+                            <div class="h-2 bg-[#090A0D] rounded-sm overflow-hidden"><div class="bar-smooth h-full bg-[#10B981]" style="width:${BARW(C2)}%"></div></div>
+                        </div>
+                    </div>`;
+                }).join('')}</div>`;
+            }
+            const Weak = MTR.map((K, I) => ({ K, V: Number(R.vals[K]), B: BAND(Number(R.vals[K]), THS[I]) })).filter(X => X.B > 0);
+            $('finding').textContent = Weak.length
+                ? `${R.lbl} shows ${Weak.map(W => `${W.K} at ${PCT(W.V)} (${BND_LBL[W.B]})`).join(', ')}; review downstream ${R.lbl}-driven decisions with operational context.`
+                : `${R.lbl} clears all five Excellent threshold gates across the 4-week forecast horizon.`;
+        };
+
+        const FMN = Object.entries(MNF).flatMap(([CLS, D]) => D?.ID?.map((ID, I) => ({
+            CLS,
+            ID,
+            UNT: D.Entity?.[I] ?? '—',
+            ACT: D.Action?.[I] ?? '—',
+            TRG: D.Target?.[I] ?? '—',
+            Zone: D.Zone?.[I] ?? '—',
+            Division: D.Division?.[I] ?? '—',
+            Details: D.Details?.[I] ?? '—',
+            Severity: Number(D.Severity?.[I] ?? 1.0),
+            Band: Number(D.Band?.[I] ?? 0),
+            Driver: D.Driver?.[I] ?? '—',
+            Impact: Number(D.Impact?.[I] ?? 0)
+        })) ?? []).sort((A, B) => B.Severity - A.Severity || B.Impact - A.Impact);
+
+        $('hPill').textContent = `${FMN.length.toLocaleString()} Decisions · ${Object.keys(MNF).length} Active Classes`;
+
+        const RenderDist = () => {
+            const Cnt = G => FMN.filter(R => R.CLS[0] === G).length;
+            const TOT = FMN.length || 1;
+            $('distSummary').textContent = `Asset: ${Cnt('A').toLocaleString()} (${(Cnt('A') / TOT * 100).toFixed(1)}%) · Network: ${Cnt('N').toLocaleString()} (${(Cnt('N') / TOT * 100).toFixed(1)}%) · Schedule: ${Cnt('S').toLocaleString()} (${(Cnt('S') / TOT * 100).toFixed(1)}%)`;
+
+            let Items = [];
+            if (S.D === 'class') {
+                Items = Object.entries(CLS_META).map(([K, M]) => ({
+                    key: K, type: 'C', label: `${K} — ${M.name}`, tag: M.grp === 'A' ? 'Asset' : M.grp === 'N' ? 'Network' : 'Schedule',
+                    clr: M.grp === 'A' ? '#F59E0B' : M.grp === 'N' ? '#3B82F6' : '#10B981',
+                    tgCls: M.grp === 'A' ? 'text-[#F59E0B] bg-[#F59E0B]/10 border-[#F59E0B]/25' : M.grp === 'N' ? 'text-[#3B82F6] bg-[#3B82F6]/10 border-[#3B82F6]/25' : 'text-[#10B981] bg-[#10B981]/10 border-[#10B981]/25',
+                    val: FMN.filter(R => R.CLS === K).length,
+                    active: S.C === K
+                }));
+            } else if (S.D === 'driver') {
+                const DRVS = [...new Set(FMN.map(R => R.Driver))];
+                Items = DRVS.map(D => ({
+                    key: D, type: 'DRV', label: D, tag: ['Attrition', 'Detention', 'Saturation', 'Utilization'].includes(D) ? 'ML Target' : 'Rule Standard',
+                    clr: ['Attrition', 'Detention', 'Saturation', 'Utilization'].includes(D) ? '#3B82F6' : '#E7E2D8',
+                    tgCls: ['Attrition', 'Detention', 'Saturation', 'Utilization'].includes(D) ? 'text-[#3B82F6] bg-[#3B82F6]/10 border-[#3B82F6]/25' : 'text-[#E7E2D8] bg-[#E7E2D8]/10 border-[#E7E2D8]/25',
+                    val: FMN.filter(R => R.Driver === D).length,
+                    active: S.DRV === D
+                })).sort((A, B) => B.val - A.val);
+            } else {
+                Items = [2, 1, 0].map(B => ({
+                    key: String(B), type: 'B', label: SEV_BND[B].lbl, tag: B === 2 ? 'Critical' : B === 1 ? 'Elevated' : 'Advisory',
+                    clr: B === 2 ? '#EF4444' : B === 1 ? '#F59E0B' : '#E7E2D8',
+                    tgCls: SEV_BND[B].cls,
+                    val: FMN.filter(R => R.Band === B).length,
+                    active: S.B === String(B)
+                }));
+            }
+
+            const MAX = Math.max(1, ...Items.map(X => X.val));
+            $('distBars').innerHTML = Items.map(X => `
+                <div class="grid grid-cols-12 items-center gap-3 cursor-pointer group" data-dtype="${X.type}" data-dkey="${X.key}">
+                    <div class="col-span-5 sm:col-span-4 flex items-center justify-between gap-2">
+                        <span class="mono text-xs ${X.active ? 'text-[#E7E2D8] font-semibold' : 'text-[#F3F4F6] group-hover:text-[#E7E2D8]'} truncate">${X.label}</span>
+                        <span class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-medium rounded border ${X.tgCls}">${X.tag}</span>
+                    </div>
+                    <div class="col-span-5 sm:col-span-7 h-3 bg-[#090A0D] border ${X.active ? 'border-[#E7E2D8]' : 'border-[#232730]'} rounded-[3px] overflow-hidden">
+                        <div class="bar-smooth h-full" style="width:${(X.val / MAX * 100).toFixed(1)}%;background-color:${X.clr}"></div>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 text-right mono text-xs font-medium text-[#F3F4F6]">${X.val.toLocaleString()}</div>
+                </div>`).join('');
+        };
+
+        const PBTS = (P, M) => {
+            if (M <= 7) return Array.from({ length: M }, (_, I) => `<button type="button" class="pill-btn !px-2.5 !py-1 mono ${P === I + 1 ? 'active' : ''}" data-p="${I + 1}">${I + 1}</button>`).join('');
+            let ST = Math.max(2, P - 1), EN = Math.min(M - 1, P + 1);
+            if (P <= 3) { ST = 2; EN = 4; } else if (P >= M - 2) { ST = M - 3; EN = M - 1; }
+            return `<button type="button" class="pill-btn !px-2.5 !py-1 mono ${P === 1 ? 'active' : ''}" data-p="1">1</button>` + (ST > 2 ? '<span class="px-1 text-[#6B7280]">…</span>' : '') + Array.from({ length: EN - ST + 1 }, (_, I) => `<button type="button" class="pill-btn !px-2.5 !py-1 mono ${P === ST + I ? 'active' : ''}" data-p="${ST + I}">${ST + I}</button>`).join('') + (EN < M - 1 ? '<span class="px-1 text-[#6B7280]">…</span>' : '') + `<button type="button" class="pill-btn !px-2.5 !py-1 mono ${P === M ? 'active' : ''}" data-p="${M}">${M}</button>`;
+        };
+
+        const RenderInspector = R => {
+            if (!R) { $('DP').innerHTML = '<p class="py-12 text-center text-xs text-[#6B7280]">No decision selected</p>'; return; }
+            const BM = SEV_BND[R.Band] || SEV_BND[0], CM = CLS_META[R.CLS] || { name: R.CLS, std: 'Adjudication Rule' };
+            const ZFull = ZNS[R.Zone] ? `${R.Zone} (${ZNS[R.Zone]})` : R.Zone;
+            const DFull = DVS[R.Division] ? `${R.Division} (${DVS[R.Division]})` : R.Division;
+            $('DP').innerHTML = `
+                <div class="pb-4 border-b border-[#232730] flex items-start justify-between gap-4">
+                    <div class="min-w-0">
+                        <span class="text-xs font-medium text-[#9CA3AF]">Per-Decision Trace Inspection</span>
+                        <h3 class="text-base font-semibold mono text-[#F3F4F6] mt-1 truncate">${R.UNT}</h3>
+                        <p class="text-xs mono text-[#9CA3AF] mt-0.5">${R.ID} · ${ZFull} · ${DFull}</p>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <span class="block text-[11px] text-[#6B7280] uppercase tracking-wider">Severity Ratio</span>
+                        <span class="text-2xl font-semibold mono ${BM.txt}">${R.Severity.toFixed(2)}&times;</span>
+                    </div>
+                </div>
+                <div class="mt-4 p-3.5 rounded-[6px] bg-[#090A0D] border border-[#232730] flex items-center justify-between gap-3">
+                    <div>
+                        <span class="block text-[11px] text-[#6B7280] uppercase tracking-wider">Recommended Intervention</span>
+                        <span class="text-sm font-semibold mono text-[#E7E2D8] mt-0.5 block">${R.ACT} &rarr; ${R.TRG}</span>
+                    </div>
+                    <span class="px-2.5 py-1 rounded text-xs mono font-medium border ${BM.cls}">${BM.short}</span>
+                </div>
+                <div class="mt-4 grid grid-cols-2 gap-3 text-xs">
+                    <div class="p-3 rounded-[6px] bg-[#090A0D] border border-[#232730]"><span class="block text-[10px] uppercase tracking-wider text-[#6B7280]">Threshold Band</span><span class="mono font-medium text-[#F3F4F6] mt-1 block">${BM.lbl}</span></div>
+                    <div class="p-3 rounded-[6px] bg-[#090A0D] border border-[#232730]"><span class="block text-[10px] uppercase tracking-wider text-[#6B7280]">Primary Driver</span><span class="mono font-medium text-[#E7E2D8] mt-1 block">${R.Driver}</span></div>
+                    <div class="p-3 rounded-[6px] bg-[#090A0D] border border-[#232730]"><span class="block text-[10px] uppercase tracking-wider text-[#6B7280]">Impact Exposure</span><span class="mono font-medium text-[#F3F4F6] mt-1 block">${R.Impact.toLocaleString(undefined, { maximumFractionDigits: 1 })}</span></div>
+                    <div class="p-3 rounded-[6px] bg-[#090A0D] border border-[#232730]"><span class="block text-[10px] uppercase tracking-wider text-[#6B7280]">Decision Class</span><span class="mono font-medium text-[#F3F4F6] mt-1 block">${R.CLS} (${CM.grp === 'A' ? 'Asset' : CM.grp === 'N' ? 'Network' : 'Schedule'})</span></div>
+                </div>
+                <div class="mt-4 pt-4 border-t border-[#232730] space-y-2 text-xs">
+                    <div class="flex items-center justify-between"><span class="text-[#9CA3AF]">Governing Standard</span><span class="mono text-[#E7E2D8]">${CM.std}</span></div>
+                    <div class="flex items-center justify-between"><span class="text-[#9CA3AF]">Infrastructure Context</span><span class="mono text-[#F3F4F6]">${R.Details}</span></div>
+                </div>`;
+        };
+
+        const RenderManifest = () => {
+            const Q = S.Q.trim().toLowerCase();
+            const HasFilter = S.G !== 'All' || S.B !== 'ALL' || S.C !== 'ALL' || S.DRV !== 'ALL' || Q !== '';
+            $('ResetBtn').classList.toggle('hidden', !HasFilter);
+
+            const FLT = FMN.filter(R =>
+                (S.G === 'All' || R.CLS[0] === S.G) &&
+                (S.B === 'ALL' || String(R.Band) === S.B) &&
+                (S.C === 'ALL' || R.CLS === S.C) &&
+                (S.DRV === 'ALL' || R.Driver === S.DRV) &&
+                (!Q || `${R.ID} ${R.UNT} ${R.ACT} ${R.TRG} ${R.Zone} ${ZNS[R.Zone] || ''} ${R.Division} ${DVS[R.Division] || ''} ${R.Details} ${R.Driver}`.toLowerCase().includes(Q))
+            );
+
+            const TOT = FLT.length;
+            const FilterTag = [S.C !== 'ALL' ? `Class ${S.C}` : '', S.DRV !== 'ALL' ? `Driver: ${S.DRV}` : ''].filter(Boolean).join(' · ');
+            $('tCount').textContent = `${TOT.toLocaleString()} matching decisions · sorted by breach severity${FilterTag ? ' · ' + FilterTag : ''}`;
+
+            if (!TOT) {
+                $('MB').innerHTML = `<tr><td colspan="6" class="py-8 px-4 text-center text-xs text-[#9CA3AF]">No decisions match the active filters.</td></tr>`;
+                $('MPG').style.display = 'none';
+                RenderInspector(null);
+                return;
+            }
+
+            $('MPG').style.display = 'flex';
+            const MAX = Math.ceil(TOT / S.PSZ) || 1;
+            if (S.PAG > MAX) S.PAG = MAX;
+            const IDX = (S.PAG - 1) * S.PSZ, SLC = FLT.slice(IDX, IDX + S.PSZ);
+            if (S.I < IDX || S.I >= IDX + SLC.length) S.I = IDX;
+
+            $('MB').innerHTML = SLC.map((R, I) => {
+                const GI = IDX + I, X = GI === S.I, BM = SEV_BND[R.Band] || SEV_BND[0];
+                return `<tr class="triage-row ${X ? 'selected' : ''}" data-ri="${GI}">
+                    <td class="py-3 pl-4 pr-3"><div class="mono font-medium ${X ? 'text-[#E7E2D8]' : 'text-[#F3F4F6]'}">${R.UNT}</div><div class="mono text-[11px] text-[#6B7280] mt-0.5">${R.ID} · ${R.ACT}</div></td>
+                    <td class="py-3 px-2.5 mono text-[#9CA3AF]" title="${ZNS[R.Zone] || R.Zone}">${R.Zone}</td>
+                    <td class="py-3 px-2.5 text-[#9CA3AF]">${R.Driver}</td>
+                    <td class="py-3 px-2.5 mono text-[#F3F4F6]">${R.TRG}</td>
+                    <td class="py-3 px-2.5 text-right mono font-semibold ${BM.txt}">${R.Severity.toFixed(2)}&times;</td>
+                    <td class="py-3 pl-2.5 pr-4 text-right"><span class="inline-block px-2 py-0.5 rounded text-[11px] font-medium border ${BM.cls}">${BM.short}</span></td>
+                </tr>`;
+            }).join('');
+
+            $('MNums').innerHTML = PBTS(S.PAG, MAX);
+            $('MST').textContent = (IDX + 1).toLocaleString();
+            $('MED').textContent = Math.min(IDX + S.PSZ, TOT).toLocaleString();
+            $('MTotal').textContent = TOT.toLocaleString();
+            $('MPV').disabled = S.PAG === 1;
+            $('MNext').disabled = S.PAG === MAX;
+            RenderInspector(FLT[S.I]);
+        };
+
+        $('mBody').addEventListener('click', E => {
+            const R = E.target.closest('tr'); if (!R?.dataset.mi) return;
+            S.M = +R.dataset.mi; S.V = 'sel';
+            document.querySelectorAll('.md').forEach((B, J) => B.classList.toggle('active', !J));
+            RenderMatrix(); RenderChart();
+        });
+        document.querySelectorAll('.md').forEach(B => B.onclick = () => { S.V = B.dataset.v; Tog('md', B, RenderChart); });
+        document.querySelectorAll('.dist-btn').forEach(B => B.onclick = () => { S.D = B.dataset.d; Tog('dist-btn', B, RenderDist); });
+
+        $('distBars').addEventListener('click', E => {
+            const Row = E.target.closest('[data-dtype]'); if (!Row) return;
+            const { dtype, dkey } = Row.dataset;
+            if (dtype === 'C') S.C = S.C === dkey ? 'ALL' : dkey;
+            if (dtype === 'DRV') S.DRV = S.DRV === dkey ? 'ALL' : dkey;
+            if (dtype === 'B') {
+                S.B = S.B === dkey ? 'ALL' : dkey;
+                document.querySelectorAll('.bnd-btn').forEach(B => B.classList.toggle('active', B.dataset.b === S.B));
+            }
+            S.PAG = 1; S.I = 0; RenderDist(); RenderManifest();
+        });
+
+        $('grpTabs').addEventListener('click', E => {
+            if (!E.target.classList.contains('grp-btn')) return;
+            S.G = E.target.dataset.g; S.C = 'ALL'; S.PAG = 1; S.I = 0;
+            Tog('grp-btn', E.target, () => { RenderDist(); RenderManifest(); });
+        });
+        $('bndTabs').addEventListener('click', E => {
+            if (!E.target.classList.contains('bnd-btn')) return;
+            S.B = E.target.dataset.b; S.PAG = 1; S.I = 0;
+            Tog('bnd-btn', E.target, () => { RenderDist(); RenderManifest(); });
+        });
+        $('MSearch').addEventListener('input', E => { S.Q = E.target.value; S.PAG = 1; S.I = 0; RenderManifest(); });
+        $('ResetBtn').onclick = () => {
+            S.G = 'All'; S.B = 'ALL'; S.C = 'ALL'; S.DRV = 'ALL'; S.Q = ''; S.PAG = 1; S.I = 0;
+            $('MSearch').value = '';
+            document.querySelectorAll('.grp-btn').forEach(B => B.classList.toggle('active', B.dataset.g === 'All'));
+            document.querySelectorAll('.bnd-btn').forEach(B => B.classList.toggle('active', B.dataset.b === 'ALL'));
+            RenderDist(); RenderManifest();
+        };
+
+        $('MB').addEventListener('click', E => {
+            const R = E.target.closest('tr'); if (!R?.dataset.ri) return;
+            S.I = +R.dataset.ri; RenderManifest();
+        });
+        $('MPV').onclick = () => { if (S.PAG > 1) { S.PAG--; RenderManifest(); } };
+        $('MNext').onclick = () => { S.PAG++; RenderManifest(); };
+        $('MPG').addEventListener('click', E => { if (E.target.dataset.p) { S.PAG = +E.target.dataset.p; RenderManifest(); } });
+
+        document.addEventListener('keydown', E => {
+            if (document.activeElement === $('MSearch') || !['ArrowDown', 'ArrowUp'].includes(E.key)) return;
+            E.preventDefault();
+            const Rows = [...document.querySelectorAll('#MB tr[data-ri]')];
+            const Cur = Rows.findIndex(R => +R.dataset.ri === S.I);
+            const Next = E.key === 'ArrowDown' ? Math.min(Rows.length - 1, Cur + 1) : Math.max(0, Cur - 1);
+            if (Rows[Next]) { S.I = +Rows[Next].dataset.ri; RenderManifest(); }
+        });
+
+        $('XBTN').onclick = async () => {
+            const DAT = JSON.stringify({ Manifest: MNF, Evaluations: EVL }, null, 2), NAM = `Agradrishti_${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`;
+            if (window.showSaveFilePicker) { try { const HND = await showSaveFilePicker({ suggestedName: NAM, types: [{ accept: { 'application/json': ['.json'] } }] }); const WRT = await HND.createWritable(); await WRT.write(DAT); await WRT.close(); return; } catch {} }
+            const URL_ = URL.createObjectURL(new Blob([DAT], { type: 'application/json' })); Object.assign(document.createElement('a'), { href: URL_, download: NAM }).click(); URL.revokeObjectURL(URL_);
+        };
+
+        RenderMatrix(); RenderChart(); RenderDist(); RenderManifest();
+        $('SkeletonScreen').style.display = 'none'; $('AppMain').style.display = 'block';"""
+    },
 
     "Schema": {
         "Engines": {"Class": str, "Service": str, "Traction": str, "Power": int, "MPS": int, "TareWeight": int, "Axles": int, "RegenEfficiency": float, "CL": int, "IA": int, "IB": int, "IC": int, "M12": int, "IOH": int, "POH": int, "IOHMD": int, "POHMD": int, "REKM": int, "FOR": float},
