@@ -38,8 +38,8 @@ Configuration = {
         "Services": {
             # Sorted: ServiceNames [Alphabetically by Service Name]
             "Names": ("FreightAgriculturalBulk", "FreightAutomobile", "FreightDepartmental", "FreightIndustrialBulk", "FreightIndustrialMetals", "FreightIntermodal", "FreightMineralBulk", "FreightParcelSpecial", "FreightPetroleumTanker", "FreightRollOnRollOff", "HillRailway", "LocalPassenger", "MailExpress", "PremiumExpress", "StrategicMilitary", "Suburban"),
-            # Sorted: Priorites [Alphabetically by Service-Name] [FreightAgriculturalBulk, FreightAutomobile, FreightDepartmental, FreightIndustrialBulk, FreightIndustrialMetals, FreightIntermodal, FreightMineralBulk, FreightParcelSpecial, FreightPetroleumTanker, FreightRollOnRollOff, HillRailway, LocalPassenger, MailExpress, PremiumExpress, StrategicMilitary, Suburban]
-            "Priorites": (5, 4, 7, 5, 5, 3, 5, 3, 6, 6, 6, 5, 1, 0, 6, 4),
+            # Sorted: Priorities [Alphabetically by Service-Name] [FreightAgriculturalBulk, FreightAutomobile, FreightDepartmental, FreightIndustrialBulk, FreightIndustrialMetals, FreightIntermodal, FreightMineralBulk, FreightParcelSpecial, FreightPetroleumTanker, FreightRollOnRollOff, HillRailway, LocalPassenger, MailExpress, PremiumExpress, StrategicMilitary, Suburban]
+            "Priorities": (5, 4, 7, 5, 5, 3, 5, 3, 6, 6, 6, 5, 1, 0, 6, 4),
             # Sorted: TrainTypes [Alphabetically by Train Type]
             "TrainServices": ("MailExpress", "MailExpress", "MailExpress", "LocalPassenger", "FreightAutomobile", "FreightIndustrialBulk", "FreightMineralBulk", "LocalPassenger", "MailExpress", "FreightIntermodal", "PremiumExpress", "Suburban", "FreightIndustrialBulk", "FreightAgriculturalBulk", "MailExpress", "FreightMineralBulk", "MailExpress", "Suburban", "FreightMineralBulk", "MailExpress", "MailExpress", "Suburban", "FreightParcelSpecial", "LocalPassenger", "FreightPetroleumTanker", "PremiumExpress", "MailExpress", "PremiumExpress", "FreightIntermodal", "FreightIndustrialMetals", "MailExpress", "PremiumExpress", "FreightParcelSpecial", "PremiumExpress"),
             # Sorted: TrainTypes [Alphabetically by Train Type]

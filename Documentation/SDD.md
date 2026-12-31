@@ -613,7 +613,7 @@ Agradrishti/
 ├── Utilities/
 │   ├── Configuration.py
 │   └── Utilities.py
-├── Documents/
+├── Documentation/
 │   ├── SRS.md
 │   └── SDD.md
 ├── Logs/

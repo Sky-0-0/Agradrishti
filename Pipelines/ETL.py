@@ -21,7 +21,7 @@ class ETL:
                     else: C[K] = tuple(itertools.chain.from_iterable(V))
                 case builtins.dict:
                     if VD := [(I, X) for I, X in enumerate(V) if X]:
-                        M = {K1: I1 for I1, K1 in enumerate({K2 for _, X in VD for K2 in X})}
+                        M = {K1: I1 for I1, K1 in enumerate(sorted({K2 for _, X in VD for K2 in X}))}
                         C[K] = scipy.sparse.coo_array(([V1 for _, X in VD for V1 in X.values()], ([I for I, X in VD for _ in X], [M[K1] for _, X in VD for K1 in X])), shape=(len(V), len(M)))
                         C[f"{K}|Keys"] = tuple(M.keys())
                 case builtins.float: C[K] = tuple(numpy.nan if X is None else X for X in V) if N1 else V
@@ -57,10 +57,12 @@ class ETL:
         S["Rakes"] = self._TF.Quantize({"RakeNo": RK["RakeNo"]["Forward"], "Design": RK["Design"]["Forward"], "CDOs": RK["CDOs"]["Forward"], "CDOs|Offsets": Rakes["CDOs|Offsets"], "Trains": RK["Trains"]["Forward"], "Trains|Offsets": Rakes["Trains|Offsets"], "Composition": Rakes["Composition"], "Composition|Keys": RK["Composition|Keys"]["Forward"]})
 
         # ---- Rolling Stock: Trains ----
-        S["Trains"] = self._TF.Quantize({"TrainNo": SCH["TrainNo"]["Forward"], "Name": TRN["Name"]["Forward"], "Type": (T := TRN["Type"]["Forward"]), "Service": (SSVC := CNFG["TrainServices"]["Forward"][T]), "Priority": self._TF.Quantize(C["Services"]["Priorites"])[SSVC], "Frequency": numpy.diff(Trains["Frequency|Offsets"]), "DM": numpy.fromiter((sum(1 << Configuration["Simulation"]["Days"].index(D) for D in Trains["Frequency"][I:J]) for I, J in zip(Trains["Frequency|Offsets"][:-1], Trains["Frequency|Offsets"][1:])), dtype = numpy.uint8), "WagonComposition": (WRC := scipy.sparse.csc_array((numpy.ones(RK["Trains"]["Forward"].size, dtype = numpy.uint8), RK["Trains"]["Forward"], Rakes["Trains|Offsets"]), shape = (TRN["TrainNo"]["Reverse"].size, RK["RakeNo"]["Reverse"].size)) @ Rakes["Composition"]), "Demand": (WRC @ (TW := S["Wagons"]["TareWeight"]))[:, None] + (WRC @ (S["Wagons"]["Axles"] * S["Wagons"]["MaxAxleLoad"] - TW))[:, None] * MKC["Traffic"]["Trains"][T][:, :2]})
+        S["Trains"] = self._TF.Quantize({"TrainNo": SCH["TrainNo"]["Forward"], "Name": TRN["Name"]["Forward"], "Type": (T := TRN["Type"]["Forward"]), "Service": (SSVC := CNFG["TrainServices"]["Forward"][T]), "Priority": self._TF.Quantize(C["Services"]["Priorities"])[SSVC], "Frequency": numpy.diff(Trains["Frequency|Offsets"]), "DM": numpy.fromiter((sum(1 << Configuration["Simulation"]["Days"].index(D) for D in Trains["Frequency"][I:J]) for I, J in zip(Trains["Frequency|Offsets"][:-1], Trains["Frequency|Offsets"][1:])), dtype = numpy.uint8), "WagonComposition": (WRC := scipy.sparse.csc_array((numpy.ones(RK["Trains"]["Forward"].size, dtype = numpy.uint8), RK["Trains"]["Forward"], Rakes["Trains|Offsets"]), shape = (TRN["TrainNo"]["Reverse"].size, RK["RakeNo"]["Reverse"].size)) @ Rakes["Composition"]), "Demand": (WRC @ (TW := S["Wagons"]["TareWeight"]))[:, None] + (WRC @ (S["Wagons"]["Axles"] * S["Wagons"]["MaxAxleLoad"] - TW))[:, None] * MKC["Traffic"]["Trains"][T][:, :2]})
 
         # ---- Infrastructure: Segments ----
         (SM := numpy.ones((STP := SCH["Stops|Station"]["Forward"]).size - 1, dtype = bool))[(OFF := S["Schedules"]["Offsets"])[1:-1] - 1] = False
+        SK = numpy.minimum(SEG["Key|0"]["Forward"], SEG["Key|1"]["Forward"]) * (N := numpy.uint32(STN["Code"]["Reverse"].size)) + numpy.maximum(SEG["Key|0"]["Forward"], SEG["Key|1"]["Forward"])
+        if not numpy.isin(numpy.minimum(A := STP[:-1][SM], B := STP[1:][SM]) * N + numpy.maximum(A, B), SK).all(): raise ValueError("[MISSING SEGMENT]")
         S["Segments"] = self._TF.Quantize({"Source": (SA := SEG["Key|0"]["Forward"]), "Destination": (SB := SEG["Key|1"]["Forward"]), "Line": Segments["Line"], "Group": (G := SEG["Group"]["Forward"]), "Distance": (SD := Segments["Distance"]), "Signalling": SEG["Signalling"]["Forward"], "RulingGradient": Segments["RulingGradient"], "SpeedLimit": (SPD := SC[G]), "TravelTime": SD / SPD,
             "PI": (SI := numpy.argsort(SK := numpy.minimum(SA, SB) * (NSTN := numpy.uint32(STN["Code"]["Reverse"].size)) + numpy.maximum(SA, SB)))[numpy.searchsorted(SK[SI], numpy.minimum(A := STP[:-1][SM], B := STP[1:][SM]) * NSTN + numpy.maximum(A, B))], "PT": numpy.searchsorted(OFF[1:], numpy.flatnonzero(SM), side='right'), "PS": numpy.flatnonzero(SM), "SK": SK[SI], "SO": SI})
 
@@ -112,7 +114,7 @@ class ETL:
 
         # -------- Database Write -------- #
         with Database() as DB:
-            DB.Connection.executescript("".join(f"DROP TABLE IF EXISTS [{N}];" for N in self._Statics)) # type: ignore[reportOptionalMemberAccess]
+            DB.Connection.executescript("".join(f"DROP TABLE IF EXISTS [{N}];" for N in (*self._Statics, "SimulationSnapshot", "Model", "Decisions"))) # type: ignore[reportOptionalMemberAccess]
             self._Log.Step("Purged: %s", list(self._Statics.keys()))
             self._Log.Step("Tables: %s | DB Size: [%s] | Write Time: [%s] | Total ETL: [%s]", Summary({N: DB.Writer(N, self._Statics[N]) for N in self._Statics}), DB.Size, self._T.Split(), self._T.Elapsed())
 

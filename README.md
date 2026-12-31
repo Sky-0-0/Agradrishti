@@ -156,7 +156,7 @@ Agradrishti/
 ├── Utilities/
 │   ├── Configuration.py      # Every constant, schema, UI string
 │   └── Utilities.py          # Logger, Timer, Memory, Loader, Database, Transforms, Summary
-├── Documents/
+├── Documentation/
 │   ├── SRS.md
 │   └── SDD.md
 ├── Logs/                     # Runtime logs (git-ignored)
@@ -202,8 +202,6 @@ Everything lives in `Utilities/Configuration.py`: `Simulation`, `Analytics`, `Ad
 
 - **Software Requirements Specification** (AGRADRISHTI-SRS-001): requirements, interfaces, decision classes, risk register, calculations, open items.
 - **Software Design Document** (AGRADRISHTI-SDD-001): architecture, module design, storage and dashboard design, memory and error handling.
-
-Where the documents and the code differ, the code is correct and the documents are updated to match.
 
 ## Status
 

@@ -86,20 +86,38 @@ class Timer:
 
 # -------- Memory -------- #
 class Memory:
-    __slots__ = ("_R0", "_RS", "_C0", "_CS", "_M", "_H", "_FN")
+    __slots__ = ("_R0", "_RS", "_C0", "_CS", "_M", "_H", "_FN", "_BR", "_BS", "_SZ")
     class _I(ctypes.Structure): _fields_ = [("cb", ctypes.c_uint32), ("_", ctypes.c_uint32), ("PR", ctypes.c_size_t), ("R", ctypes.c_size_t), ("__", ctypes.c_size_t * 5), ("PC", ctypes.c_size_t), ("C", ctypes.c_size_t)]
+    class _T(ctypes.Structure): _fields_ = [("vs", ctypes.c_uint64), ("rs", ctypes.c_uint64), ("rm", ctypes.c_uint64), ("st", ctypes.c_uint32), ("ut", ctypes.c_uint64), ("kt", ctypes.c_uint64), ("pt", ctypes.c_uint32), ("pf", ctypes.c_int32)]
+    _PS: int = os.sysconf("SC_PAGE_SIZE") if sys.platform != "win32" else 0
+    _TSZ: int = ctypes.sizeof(_T) // 4
 
     def __init__(self):
-        (K32 := ctypes.windll.kernel32).GetCurrentProcess.restype = ctypes.c_void_p
-        (FN := K32.K32GetProcessMemoryInfo).argtypes = [ctypes.c_void_p, ctypes.POINTER(Memory._I), ctypes.c_uint32]
-        self._FN, self._M, self._H = FN, Memory._I(cb=ctypes.sizeof(Memory._I)), K32.GetCurrentProcess(); self.Start()
+        if sys.platform == "win32":
+            (K32 := ctypes.windll.kernel32).GetCurrentProcess.restype = ctypes.c_void_p
+            (FN := K32.K32GetProcessMemoryInfo).argtypes = [ctypes.c_void_p, ctypes.POINTER(Memory._I), ctypes.c_uint32]
+            self._FN, self._M, self._H = FN, Memory._I(cb=ctypes.sizeof(Memory._I)), K32.GetCurrentProcess()
+            self._BR = ctypes.byref(self._M)
+        elif sys.platform == "darwin":
+            libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib"); self._H = libc.mach_task_self()
+            (FN := libc.task_info).argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]; FN.restype = ctypes.c_int
+            self._FN, self._M, self._SZ = FN, Memory._T(), ctypes.c_uint32(Memory._TSZ)
+            self._BR, self._BS = ctypes.byref(self._M), ctypes.byref(self._SZ)
+        self.Start()
+
     def __enter__(self): self.Start(); return self
     def __exit__(self, *A): pass
-
-    def _Q(self): self._FN(self._H, ctypes.byref(self._M), self._M.cb); return self._M.R, self._M.C
     def Start(self): self._R0, self._C0 = self._Q(); self._RS, self._CS = self._R0, self._C0
     def Split(self) -> str: R, C = self._Q(); O = f"R: {self._F(R - self._RS, True)} | C: {self._F(C - self._CS, True)}"; self._RS, self._CS = R, C; return O
     def Total(self) -> str: return f"R: {self._F((Q := self._Q())[0])} | C: {self._F(Q[1])}"
+
+    def _Q(self) -> tuple[int, int]:
+        if sys.platform == "win32": self._FN(self._H, self._BR, self._M.cb); return int(self._M.R), int(self._M.C)
+        if sys.platform == "darwin":
+            self._SZ.value = Memory._TSZ
+            return (int(self._M.rs), int(self._M.vs)) if self._FN(self._H, 20, self._BR, self._BS) == 0 else (0, 0)
+        with open("/proc/self/statm", "rb") as F: V = F.read().split()
+        return int(V[1]) * Memory._PS, int(V[5]) * Memory._PS
 
     def _F(self, B: int, S: bool = False) -> str:
         P = ("+" if B >= 0 else "-") if S else ""

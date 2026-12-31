@@ -41,27 +41,27 @@ class TCNN(torch.nn.Module):
         self._Log.Metrics("Architecture: LR: %s | DR: %s | WD: %s | BS: %s | EP: %s | PT: %s | TS: %s | STR: %s | SPL: [%s / %s] | B: %s | GC: %s | MD: %s", LR, DP, WD, BH, E, PT, TS, STR, AT.shape[0], AV.shape[0], BTL, CLP, MD)
         with Loader(TS, "Training TCNN") as LD:
             for EP in range(E):
-                self.train(); EL, ST, OFF = torch.zeros((), device=self._D), 0, 0
+                self.train(); EL, ST, SN, OFF = torch.zeros((), device=self._D), 0, 0, 0
                 for XC, YC in self._TF.Window(AT[EP % STR:], BT[EP % STR:], K = STR):
                     for I in range(0, XC.shape[0], BH):
-                        self._O.zero_grad(set_to_none=True); ST += 1; M = min(BH, XC.shape[0] - I)
+                        self._O.zero_grad(set_to_none=True); ST += 1; M = min(BH, XC.shape[0] - I); SN += M
                         X1, Y1, C1 = (XB[:M].copy_(XC[I:I+M]), YB[:M].copy_(YC[I:I+M]), CD[(torch.arange(OFF + I, OFF + I + M, device=self._D)) % NTT]) if CPU else (XD[:M].copy_(XB[:M].copy_(XC[I:I+M])), YD[:M].copy_(YB[:M].copy_(YC[I:I+M])), CD[(torch.arange(OFF + I, OFF + I + M, device=self._D)) % NTT])
-                        LS = ((RL := torch.nn.functional.smooth_l1_loss(self(X1, C1), Y1, beta=BTL, reduction="none")) * torch.exp(-0.10 * (W := self._W - self._W.mean())[self._I]) + RL.detach().mean() * (0.10 * W[self._I])).mean(); EL += RL.detach().mean()
+                        LS = ((RL := torch.nn.functional.smooth_l1_loss(self(X1, C1), Y1, beta=BTL, reduction="none")) * torch.exp(-0.10 * (W := self._W - self._W.mean())[self._I]) + RL.detach().mean() * (0.10 * W[self._I])).mean(); EL += RL.detach().mean() * M
                         LS.backward(); torch.nn.utils.clip_grad_norm_(self.parameters(), CLP); self._O.step(); S.step(); LD.Advance(L = float(RL.detach().mean()) if not ST & 31 else None, E = f"{EP+1}/{E}")
                     OFF += XC.shape[0]; del XC, YC
 
-                self.eval(); VLT, VST, OFF = torch.zeros(self._NT, device=self._D), 0, 0
+                self.eval(); VLT, VN, OFF = torch.zeros(self._NT, device=self._D), 0, 0
                 with torch.no_grad():
                     for XC, YC in self._TF.Window(AV, BV):
                         for I in range(0, XC.shape[0], BH):
-                            VST += 1; M = min(BH, XC.shape[0] - I)
+                            M = min(BH, XC.shape[0] - I); VN += M
                             X1, Y1, C1 = (XB[:M].copy_(XC[I:I+M]), YB[:M].copy_(YC[I:I+M]), CD[(torch.arange(OFF + I, OFF + I + M, device=self._D)) % NTT]) if CPU else (XD[:M].copy_(XB[:M].copy_(XC[I:I+M])), YD[:M].copy_(YB[:M].copy_(YC[I:I+M])), CD[(torch.arange(OFF + I, OFF + I + M, device=self._D)) % NTT])
-                            VLT += torch.nn.functional.smooth_l1_loss(self(X1, C1), Y1, beta=BTL, reduction="none").reshape(M, self._NT, self._H).mean(dim=(0, 2))
+                            VLT += torch.nn.functional.smooth_l1_loss(self(X1, C1), Y1, beta=BTL, reduction="none").reshape(M, self._NT, self._H).mean(dim=2).sum(dim=0)
                         OFF += XC.shape[0]; del XC, YC
 
-                ELV, VLT = float(EL) / max(ST, 1), (VLT / max(VST, 1)).detach().cpu(); VL = float(VLT.mean()); RP.step(VL); LD.Advance(0, L=ELV, E=f"{EP+1}/{E}")
+                ELV, VLT = float(EL) / max(SN, 1), (VLT / max(VN, 1)).detach().cpu(); VL = float(VLT.mean()); RP.step(VL); LD.Advance(0, L=ELV, E=f"{EP+1}/{E}")
                 BEST, WAIT, BS = (VL, 0, {K: V.clone() for K, V in self.state_dict().items()}) if BEST - VL > MD else (BEST, WAIT + 1, BS)
-                self._Log.Step("E: [%d/%d] | L: [%.5f / %.5f | B: %.5f] | VT: [%s] | W: [%s] | G: [%s] | LR: %.5f | P: [%d/%d] | T: [%s / %s]", EP + 1, E, ELV, VL, BEST, ", ".join(f"{float(X):.4f}" for X in VLT), ", ".join(f"{float(X):.2f}" for X in torch.exp(-0.10 * (self._W - self._W.mean())).detach().cpu()), ", ".join(f"{float(X):.2f}" for X in torch.sigmoid(self._G).detach().cpu()), self._O.param_groups[0]["lr"], WAIT, PT, self._T.Split(), self._T.Elapsed())
+                self._Log.Step("E: [%d/%d] | L: [%.5f / %.5f] | VT: [%s] | W: [%s] | G: [%s] | LR: %.5f | P: [%d/%d] | T: [%s]", EP + 1, E, ELV, VL, ", ".join(f"{float(X):.4f}" for X in VLT), ", ".join(f"{float(X):.2f}" for X in torch.exp(-0.10 * (self._W - self._W.mean())).detach().cpu()), ", ".join(f"{float(X):.2f}" for X in torch.sigmoid(self._G).detach().cpu()), self._O.param_groups[0]["lr"], WAIT, PT, self._T.Split())
                 if WAIT >= PT: break
 
         del XB, YB, XD, YD, CD; gc.collect()
@@ -73,18 +73,18 @@ class TCNN(torch.nn.Module):
         self.eval(); BH, AN = (C_AN := Configuration["Analytics"])["SessionChunk"], C_AN
         (NI, NC_IN), IS, NT = (Session.get_inputs()[0].name, Session.get_inputs()[1].name), self._R, A.shape[1]
         N, L, H = (NW := A.shape[0] - AN["Lookback"] - AN["Horizon"] + 1) * NT, len(AN["Targets"]), AN["Horizon"]
-        AE, TPH, YTH, S, W0 = torch.zeros(L), torch.empty((NW, NT, L)), torch.empty((NW, NT, L)), AN["Lookback"] - 1, 0
+        AE, TPH, YTH, S, W0, OFF = torch.zeros(L), torch.empty((NW, NT, L)), torch.empty((NW, NT, L)), AN["Lookback"] - 1, 0, 0
         XB, CB, PB = numpy.empty((BH, *IS), dtype=numpy.float32), numpy.empty((BH, C.shape[1]), dtype=numpy.float32), numpy.empty((min(AN["Chunk"], NW) * NT, self._S.out_features), dtype=numpy.float32)
         with Loader(sum(-(-(min(AN["Chunk"], NW - W) * NT) // BH) for W in range(0, NW, AN["Chunk"])), "Evaluating TCNN") as LD:
             for XC, YC in self._TF.Window(A, B):
                 CN, CW, PC = (XC := XC.numpy()).shape[0], XC.shape[0] // NT, PB[:XC.shape[0]]
                 for I in range(0, CN, BH):
                     M = min(BH, CN - I); XB[:M] = XC[I:I+M].reshape(M, *IS); XB[M:] = XB[M - 1]
-                    CB[:M] = C[numpy.arange(I, I + M) % NT]; CB[M:] = CB[M - 1]
+                    CB[:M] = C[numpy.arange(OFF + I, OFF + I + M) % NT]; CB[M:] = CB[M - 1]
                     PC[I:I+M] = Session.run(None, {NI: XB, NC_IN: CB})[0][:M]; LD.Advance()
                 TPH[W0:W0 + CW] = (PM := torch.from_numpy(PC).reshape(CW, NT, L, H).mean(dim=-1))
                 YTH[W0:W0 + CW] = (YM := YC.reshape(CW, NT, L, H).mean(dim=-1))
-                AE.add_((PM - YM).abs_().sum(dim=(0, 1))); W0 += CW; del XC, YC, PM, YM
+                AE.add_((PM - YM).abs_().sum(dim=(0, 1))); W0 += CW; OFF += CN; del XC, YC, PM, YM
         del XB, CB, PB
         BP = torch.zeros((NW, NT, L))
         for K in range(1, H + 1): BP.add_(torch.as_tensor(B[S + K:S + K + NW], dtype=torch.float32))
@@ -115,7 +115,7 @@ class SimulationEngine:
         self._BuildInstances()
         self._BuildTensors()
 
-    # -------- Build Instances -------- #
+# -------- Build Instances -------- #
     def _BuildInstances(self):
         NPT, NST, NEV, MKC, SRV, EMP, ENGC = ((INS := self.Snapshot["Instances"])["Trains"]["Frequency"].sum(), INS["Stations"]["Code"].size, INS["Events"]["Name"].size) + self._TF.Quantize((C := Configuration["Simulation"])["Market"], C["Services"], C["EngineMappings"], C["Engines"])
         FRS = numpy.flatnonzero(numpy.char.startswith((ENC := self.Snapshot["Encodings"])["Configuration"]["ServiceNames"]["Reverse"], "Freight"))
@@ -127,7 +127,7 @@ class SimulationEngine:
         EY, WY, EV = ((SW := C["SimulationWindow"])[1] - (self._RNG.beta(2.0, 3.8, size = NE) * 35).astype(int)).clip(SW[1] - 35, SW[1]), (SW[1] - (self._RNG.beta(2.0, 4.2, size = NW) * 35).astype(int)).clip(SW[1] - 35, SW[1]), (numpy.where((EW := INS["Events"]["Window"])[:, 0:1] > EW[:, 1:], (self._ANWeeks >= EW[:, 0:1]) | (self._ANWeeks <= EW[:, 1:]), (self._ANWeeks >= EW[:, 0:1]) & (self._ANWeeks <= EW[:, 1:])) & (self._RNG.random((NEV, self._NWeeks)) <= INS["Events"]["AnnualFrequency"][:, None] / 52.0)).nonzero()
         MKW = MKC["Haulage"]["Wagons"]
         (EC := self._RNG.choice(BEC := INS["Engines"]["Class"].shape[0], size = NE, p = MKE[..., 3])).sort(); WC = self._RNG.integers(0, (IW := INS["Wagons"])["Class"].shape[0], size = NW); EY = EY.clip(SW[1] - INS["Engines"]["CL"][EC] // 52, SW[1]); WY = WY.clip(SW[1] - IW["CL"][WC] // 52, SW[1])
-        self._TF.Encode(("Engines", "RoadNumber", (ENGC[EC] + (numpy.arange(NE) - numpy.pad(numpy.cumsum(numpy.bincount(EC, minlength = BEC)), (1, 0))[EC])).astype(str)), ("Wagons", "WagonNumber", ((WB := (WC + 10) * 10**9 + (INS["Stations"]["Zone"][(DPT := self._RNG.integers(0, NST, size = NW))].astype(numpy.int64) + 1) * 10**7 + (WY % 100) * 10**5 + (numpy.arange(NW) % 1000) * 10) + (10 - ((sum((WB // (10 ** I) % 10) * WT for I, WT in enumerate((1, 3, 1, 3, 1, 3, 1, 3, 1, 3)))) % 10)) % 10).astype(str)))
+        self._TF.Encode(("Engines", "RoadNumber", (ENGC[EC] + (numpy.arange(NE) - numpy.pad(numpy.cumsum(numpy.bincount(EC, minlength = BEC)), (1, 0))[EC])).astype(str)), ("Wagons", "WagonNumber", ((WB := (WK := (WC + 10) * 10**9 + (INS["Stations"]["Zone"][(DPT := self._RNG.integers(0, NST, size = NW))].astype(numpy.int64) + 1) * 10**7 + (WY % 100) * 10**5) + (numpy.argsort(O := numpy.argsort(WK, kind = "stable")) - numpy.searchsorted(WK[O], WK)) * 10) + (10 - ((sum((WB // (10 ** I) % 10) * WT for I, WT in enumerate((1, 3, 1, 3, 1, 3, 1, 3, 1, 3)))) % 10)) % 10).astype(str)))
 
         INS["Engines"], INS["Wagons"], INS["Events"] = self._TF.Quantize(
             {**(ED := {K: V[EC] for K, V in INS["Engines"].items()}), "Class": EC, "RoadNumber": ENC["Engines"]["RoadNumber"]["Forward"], "Shed": (SHD := numpy.flatnonzero(((CAT := INS["Stations"]["Category"]) >= 3) & (CAT <= 4)))[self._RNG.integers(0, numpy.maximum(SHD.size, 1), size = NE)], "CommissioningYear": EY, "Kilometrage": (SW[1] - EY) * ED["REKM"] * self._RNG.uniform(0.85, 1.15, size = NE), "PLC": (LR := (SW[1] - EY) * 52 / ED["CL"]), "FOR": self._RNG.poisson((SW[1] - EY) * ED["FOR"]), "HaulageTariff": ED["Haulage"], "FR": ED["FOR"], "State": numpy.where(LR > 0.85, 2, 0)},
@@ -147,7 +147,7 @@ class SimulationEngine:
 
         ENC["Trains"]["Name"], ENC["Trains"]["Type"] = self._TF.Quantize({"Forward": (IT := INS["Trains"])["Name"] + 1, "Reverse": numpy.concatenate((("",), ENC["Trains"]["Name"]["Reverse"]))}, {"Forward": numpy.concatenate((numpy.searchsorted((TTN := ENC["Configuration"]["TrainTypes"]["Reverse"]), ENC["Trains"]["Type"]["Reverse"])[IT["Type"]], FTT)), "Reverse": TTN})
         self._TF.Encode(("Trains", "TrainNo", numpy.concatenate((ENC["Trains"]["TrainNo"]["Reverse"], numpy.arange(70001, 70001 + NFTB).astype(str)))))
-        INS["Trains"] |= self._TF.Quantize({"TrainNo": ENC["Trains"]["TrainNo"]["Forward"], "Name": numpy.concatenate((ENC["Trains"]["Name"]["Forward"], numpy.zeros(NFTB, dtype = ENC["Trains"]["Name"]["Forward"].dtype))), "Type": ENC["Trains"]["Type"]["Forward"], "Service": numpy.concatenate((IT["Service"], (FSVC := TS[FTT]))), "Priority": numpy.concatenate((IT["Priority"], SRV["Priorites"][FSVC])),
+        INS["Trains"] |= self._TF.Quantize({"TrainNo": ENC["Trains"]["TrainNo"]["Forward"], "Name": numpy.concatenate((ENC["Trains"]["Name"]["Forward"], numpy.zeros(NFTB, dtype = ENC["Trains"]["Name"]["Forward"].dtype))), "Type": ENC["Trains"]["Type"]["Forward"], "Service": numpy.concatenate((IT["Service"], (FSVC := TS[FTT]))), "Priority": numpy.concatenate((IT["Priority"], SRV["Priorities"][FSVC])),
             "Demand": numpy.concatenate((IT["Demand"], ((FWC := scipy.sparse.csc_array((FPC.ravel()[FWCMASK], (numpy.repeat(numpy.arange(NFTB), 4)[FWCMASK], FWCS.ravel()[FWCMASK])), shape = (NFTB, 50))) @ (TW := IW["TareWeight"]))[:, None] + (FWC @ (IW["Axles"] * IW["MaxAxleLoad"] - TW))[:, None] * MKCT[FTT][:, :2])), "Frequency": numpy.concatenate((IT["Frequency"], FFREQ)), "WagonComposition": scipy.sparse.vstack((IT["WagonComposition"], FWC))})
         del FWC, FWCS, FWCMASK, FPC, FWP, FRK, FNC, SP, TW, FSVC, TTN, MKW
 
@@ -166,7 +166,7 @@ class SimulationEngine:
         del FSTA, FPI, FS, FM, ARR, DW, G, IP, CU, D, K, NB, IS, IT, FTT, FFREQ, MKCT, FRC, SG
 
         TI = numpy.repeat(numpy.arange((TTP := INS["Trains"]["Type"]).size), INS["Trains"]["Frequency"])
-        DEL = (4.0 + 36.0 * SRV["Priorites"][TS[TTP[TI]]] / numpy.maximum(SRV["Priorites"].max(), 1.0)).astype(numpy.float32)
+        DEL = (4.0 + 36.0 * SRV["Priorities"][TS[TTP[TI]]] / numpy.maximum(SRV["Priorities"].max(), 1.0)).astype(numpy.float32)
 
         SCHO, SCHA, SCHD = INS["Schedules"]["Offsets"].astype(numpy.intp), INS["Schedules"]["Arrival"].astype(numpy.float32), INS["Schedules"]["Departure"].astype(numpy.float32)
         SPPR = numpy.zeros(SCHA.size, dtype = numpy.float32)
@@ -191,22 +191,23 @@ class SimulationEngine:
 
         ECR = ENC["Engines"]["Class"]["Reverse"]; ECS = numpy.argsort(ECR); ECRS = ECR[ECS]; NP = ENC["Configuration"]["NominatedPower"]
         INS["Trains"] = self._TF.Quantize({**({K: V[TI] for K, V in INS["Trains"].items()}), "Timetable": TI, "Day": numpy.argsort(~(INS["Trains"]["DM"][:, None] >> numpy.arange(7)) & 1, axis = 1, kind = "stable")[TI, numpy.arange(TI.size) - numpy.searchsorted(TI, TI)], "Delay": DEL, "Arrival": INS["Schedules"]["Arrival"][INS["Schedules"]["Offsets"][1:] - 1][TI] + DEL, "Departure": INS["Schedules"]["Departure"][INS["Schedules"]["Offsets"][:-1]][TI] + DEL, "Traffic": 0.5 * ((TRFT := MKC["Traffic"]["Trains"][TTP[TI]])[:, 0] + TRFT[:, 1]),
-            "Engines": (TEN := (AE := numpy.nonzero(INS["Engines"]["State"] < 2)[0])[(AECO := numpy.pad(numpy.cumsum(numpy.bincount(EC[AE], minlength = BEC)), (1, 0)))[ECL := ECS[numpy.clip(numpy.searchsorted(ECRS, NP["Reverse"][NP["Forward"][TTP[TI]]]), 0, max(ECRS.size - 1, 0))]][:, None] + (self._RNG.random((TTP.size, 2))[TI] * numpy.maximum(1, AECO[ECL + 1] - AECO[ECL])[:, None]).astype(numpy.intp)] * (EMP["TractionCount"][TTP[TI]][:, None] > numpy.arange(2))),
+            "Engines": (TEN := numpy.where(EMP["TractionCount"][TTP[TI]][:, None] > numpy.arange(2), (AE := numpy.nonzero(INS["Engines"]["State"] < 2)[0])[(AECO := numpy.pad(numpy.cumsum(numpy.bincount(EC[AE], minlength = BEC)), (1, 0)))[ECL := ECS[numpy.clip(numpy.searchsorted(ECRS, NP["Reverse"][NP["Forward"][TTP[TI]]]), 0, max(ECRS.size - 1, 0))]][:, None] + (self._RNG.random((TTP.size, 2))[TI] * numpy.maximum(1, AECO[ECL + 1] - AECO[ECL])[:, None]).astype(numpy.intp)], -1)),
             "Wagons": (TWA := (AW := numpy.nonzero(INS["Wagons"]["State"] < 2)[0])[(AWCO := numpy.pad(numpy.cumsum(numpy.bincount(WC[AW], minlength = IW["Class"].shape[0] + 1)), (1, 0)))[WCC := numpy.repeat((WCP := INS["Trains"]["WagonComposition"]).indices, WCP.data)] + ((numpy.arange(WCC.size) - numpy.searchsorted(WCC, WCC)) % numpy.maximum(1, AWCO[WCC + 1] - AWCO[WCC]))])})
         del ECR, ECS, ECRS, NP, TRFT, DEL
 
         TDUR = (INS["Schedules"]["Arrival"][INS["Schedules"]["Offsets"][1:] - 1] - INS["Schedules"]["Departure"][INS["Schedules"]["Offsets"][:-1]])[TI]
-        EB = numpy.bincount(TEN[:, 0][(TM := TEN[:, 0] > 0)], weights = TDUR[TM], minlength = NE)
+        EB = numpy.bincount(TEN[:, 0][(TM := TEN[:, 0] >= 0)], weights = TDUR[TM], minlength = NE)
         if (OT := numpy.flatnonzero(numpy.isin(TEN[:, 0], numpy.flatnonzero(EB > (WPM := 7 * 24 * 60) * 0.80)))).size and (UDA := numpy.flatnonzero(UDM := (EB < WPM * 0.40) & (INS["Engines"]["State"] < 2))).size:
             UDCO = numpy.pad(numpy.cumsum(numpy.bincount(EC[UDM], minlength = BEC)), (1, 0)); AVI = numpy.flatnonzero(INS["Engines"]["State"] < 2); CP = numpy.bincount(EC[AVI], weights = INS["Engines"]["Power"][AVI], minlength = BEC) / numpy.maximum(numpy.bincount(EC[AVI], minlength = BEC), 1)
             for SL, SI in ((0, OT), (1, OT[EMP["TractionCount"][TTP[TI[OT]]] > 1])):
                 for IDX in SI:
-                    OLD = int(TEN[IDX, SL]); OC = int(EC[OLD]); OP, OE = int(UDCO[OC]), int(UDCO[OC + 1])
+                    if (OLD := int(TEN[IDX, SL])) < 0: continue
+                    OC = int(EC[OLD]); OP, OE = int(UDCO[OC]), int(UDCO[OC + 1])
                     PICK = int(UDA[OP + int(self._RNG.integers(0, OEI))]) if (OEI := OE - OP) > 0 else int(AVI[int(numpy.argmin(numpy.abs(INS["Engines"]["Power"][AVI] - CP[OC])))])
                     TEN[IDX, SL] = PICK; EB[OLD] = max(0.0, float(EB[OLD]) - float(TDUR[IDX])); EB[PICK] += float(TDUR[IDX])
             del UDCO, AVI, CP, UDA, UDM, OT
 
-        if (ELK := numpy.flatnonzero(TEN[:, 0] > 0)).size > 1:
+        if (ELK := numpy.flatnonzero(TEN[:, 0] >= 0)).size > 1:
             EO = ELK[numpy.lexsort((INS["Trains"]["Departure"][ELK] % 1440.0, TEN[ELK, 0]))]
             SM = (TEN[EO[:-1], 0] == TEN[EO[1:], 0]) & (((INS["Trains"]["Departure"][EO[1:]] - INS["Trains"]["Arrival"][EO[:-1]]) % 1440.0) < 240.0)
             KD = 0.25 * numpy.maximum(0.0, (INS["Trains"]["Arrival"][EO[:-1]][SM] % 1440.0 + 90.0) - (INS["Trains"]["Departure"][EO[1:]][SM] % 1440.0))
@@ -214,13 +215,13 @@ class SimulationEngine:
             del EO, SM, KD, ELK
 
         INS["Trains"]["Engines"], INS["Trains"]["Wagons"] = self._TF.Quantize(TEN, INS["Wagons"]["WagonNumber"][TWA])
-        ME, MW = numpy.unique(TEN[TEN > 0]), numpy.unique(TWA); INS["Engines"]["State"][ME[INS["Engines"]["State"][ME] == 0]] = 1; INS["Wagons"]["State"][MW[INS["Wagons"]["State"][MW] == 0]] = 1
-        (PT := numpy.empty(INS["Trains"]["Type"].size, dtype = numpy.intp))[INS["Trains"]["TrainNo"]] = numpy.arange(INS["Trains"]["Type"].size); ENC["Trains"]["TrainNo"]["Position"] = PT
+        ME, MW = numpy.unique(TEN[TEN >= 0]), numpy.unique(TWA); INS["Engines"]["State"][ME[INS["Engines"]["State"][ME] == 0]] = 1; INS["Wagons"]["State"][MW[INS["Wagons"]["State"][MW] == 0]] = 1
+        (PT := numpy.zeros(ENC["Trains"]["TrainNo"]["Reverse"].size, dtype = numpy.intp))[INS["Trains"]["TrainNo"]] = numpy.arange(INS["Trains"]["Type"].size); ENC["Trains"]["TrainNo"]["Position"] = PT
         NSCH = int(INS["Schedules"]["Offsets"].size) - 1
         del AE, AECO, ECL, AW, AWCO, WCC, WCP, TEN, TWA, TDUR, EB, ME, MW, PT, TI, TTP, TM, EC, WC, EY, WY, INS, ENC, MKC, SRV, EMP, ENGC, TS, IW
         self._Log.Metrics("Instances: Engine: %s | Wagon: %s | Train: [P: %s | F: %s] | Station: %s | Schedules: %s | Event: %s | Memory: [%s] | Time: [%s]", NE, NW, NPT, NFT, NST, NSCH, NEV, self._M.Split(), self._T.Split())
 
-    # -------- Build Tensors -------- #
+# -------- Build Tensors -------- #
     def _BuildTensors(self):
         ENV, SZN, EVT, MNC, NSE = self._TF.Quantize((C := Configuration["Simulation"])["Environment"], C["Seasonality"], (INS := self.Snapshot["Instances"])["Events"], C["Maintenance"]["Segments"], C["Noise"])
         PR, TFQ = (IT := INS["Trains"])["Priority"][UI := numpy.searchsorted(IT["Timetable"], numpy.arange(NTT := (SCH := INS["Schedules"])["Offsets"].size - 1))], IT["Frequency"][UI]
@@ -233,7 +234,7 @@ class SimulationEngine:
         ANM = self._RNG.standard_normal((NW, ENV.shape[0], 2), dtype = numpy.float32) * (numpy.sqrt(1.0 - (PHI := numpy.asarray(NSE["Persistence"], dtype = numpy.float32)) ** 2) * numpy.asarray(NSE["Weather"], dtype = numpy.float32))
         for I in range(1, NW): ANM[I] += PHI * ANM[I - 1]
         Weather = numpy.empty((NW, ENV.shape[0], 2), dtype = numpy.float32)
-        Weather[..., 0] = numpy.log1p(0.5 * (ENV[:, 0, 0] + ENV[:, 0, 1]) * numpy.maximum(1.0 + ANM[..., 0], 0.0) * numpy.sin(2.0 * numpy.pi * ((AW := (numpy.arange(NL := NW + Configuration["Analytics"]["Horizon"]) % 52.0) + 1.0)[:NW, None] - 17.0) / 52.0 + SZN[:ENV.shape[0], 2][None, :] * 0.5).clip(0.0) ** 2)
+        Weather[..., 0] = numpy.log1p(0.5 * (ENV[:, 0, 0] + ENV[:, 0, 1]) * numpy.maximum(1.0 + ANM[..., 0], 0.0) * numpy.sin(2.0 * numpy.pi * ((AW := (numpy.arange(NL := NW + (HH := Configuration["Analytics"]["Horizon"])) % 52.0) + 1.0)[:NW, None] - 17.0) / 52.0 + SZN[:ENV.shape[0], 2][None, :] * 0.5).clip(0.0) ** 2)
         Weather[..., 1] = numpy.clip(0.5 * (ENV[:, 1, 0] + ENV[:, 1, 1]) + (ENV[:, 1, 1] - ENV[:, 1, 0]) * (0.5 * numpy.sin(2.0 * numpy.pi * (AW[:NW, None] - 8.0) / 52.0) + ANM[..., 1]), ENV[:, 1, 0], ENV[:, 1, 1])
         del ANM; Weather /= numpy.maximum((WMAX := Weather[:TC].max(axis = (0, 1), keepdims = True)), 1e-8)
 
@@ -250,7 +251,7 @@ class SimulationEngine:
         ECP = numpy.where((AGE >= 0) & (AGE < (RCV := numpy.maximum(EVT["RecoveryWeeks"].reshape(1, -1), 1))), 1.0 - AGE / RCV, 0.0).astype(numpy.float32)
         EH, DMD, PLN = self._TF.Quantize(ECP * EVT["Severity"].reshape(1, -1), numpy.isin(EVT["Category"], numpy.searchsorted(self.Snapshot["Encodings"]["Events"]["Category"]["Reverse"], ("TrafficSlump", "TrafficSurge", "WeatherDisruption"))).astype(numpy.float32), (EVT["NoticeWeeks"] > 0).astype(numpy.float32))
         EMSK, ZMSK = ((EVT["Zones"][:, None] & (numpy.uint32(1) << TZ[None, :])) != 0) & ((EVT["Services"][:, None] & (numpy.uint16(1) << IT["Service"][UI][None, :])) != 0), ((EVT["Zones"][:, None] >> numpy.arange(ENV.shape[0], dtype = EVT["Zones"].dtype)) & 1) > 0
-        ZNE = self._RNG.standard_normal((NW, SZN.shape[0], len(C["Services"]["Priorites"])), dtype = numpy.float32)
+        ZNE = self._RNG.standard_normal((NW, SZN.shape[0], len(C["Services"]["Priorities"])), dtype = numpy.float32)
         DSH = scipy.signal.lfilter(numpy.ones(1, dtype = numpy.float32), numpy.fromiter((1.0, -(DPHI := float(NSE["Demand"][1]))), dtype = numpy.float32, count = 2), (0.75 * ZNE + 0.25 * ZNE.mean(axis = 1, keepdims = True)) * (float(NSE["Demand"][0]) * numpy.sqrt(1.0 - DPHI ** 2)), axis = 0)
         EVL = scipy.sparse.csr_matrix(EH[:NW] * DMD * (0.25 + 0.75 * PLN[:NW]), dtype = numpy.float32) @ (EMF := EMSK.astype(numpy.float32))
         TRF, EVS = self._TF.Quantize(((DM := IT["Demand"][UI])[:, 0] + 0.7 * (DM[:, 1] - DM[:, 0])) * (1.0 + (DS := DSH[:, TZ, IT["Service"][UI]])) * (1.0 + Seasonality[:NW, TZ]) * numpy.exp(EVL), scipy.sparse.csr_matrix(EH * DMD * PLN, dtype = numpy.float32) @ EMF)
@@ -272,7 +273,7 @@ class SimulationEngine:
             HZ += WT * (PH := (TW + FC[:, None]) % PK[:, None]) / PK[:, None]
             numpy.maximum(LS, numpy.clip(DN - PH, 0.0, 1.0) + numpy.clip(PH + 1.0 - PK[:, None], 0.0, DN), out = LS)
         numpy.clip(1.0 - LS, 0.0, 1.0, out = LS)
-        NEN = numpy.maximum(RC := numpy.bincount(TT := IT["Timetable"], weights = (M := (EI := IT["Engines"]) > 0).sum(axis = 1), minlength = NTT).astype(numpy.intp), 1)
+        NEN = numpy.maximum(RC := numpy.bincount(TT := IT["Timetable"], weights = (M := (EI := IT["Engines"]) >= 0).sum(axis = 1), minlength = NTT).astype(numpy.intp), 1)
         HE, AV = ((SEL := scipy.sparse.csr_array((numpy.repeat(1.0 / NEN[TT], M.sum(axis = 1)), (numpy.repeat(TT, M.sum(axis = 1)), EI[M])), shape = (NTT, PE.shape[0]), dtype = numpy.float32)) @ (HZ + 1.0)).T.copy(), (SEL @ LS).T.copy()
         del HZ, LS, PE, FK, FA
 
@@ -348,11 +349,12 @@ class SimulationEngine:
         Targets[..., 2] = QD
         Targets[..., 3] = DMDR
         numpy.minimum(Targets, Targets[:TC].mean(axis = (0, 1), keepdims = True) + 3.0 * Targets[:TC].std(axis = (0, 1), keepdims = True), out = Targets)
-        Targets -= (TM := Targets[:TC].mean(axis = 0)); Targets /= (TS := numpy.maximum(Targets[:TC].std(axis = (0, 1), keepdims = True), 1e-8))
+        Targets -= (TM := Targets[:TC].mean(axis = (0, 1), keepdims = True)); Targets /= (TS := numpy.maximum(Targets[:TC].std(axis = (0, 1), keepdims = True), 1e-8))
         self._Snapshot["Tensors"]["Targets"], self._Snapshot["Tensors"]["Normalizations"] = self._TF.Quantize(Targets), {"Targets": (self._TF.Quantize(TM), self._TF.Quantize(TS))}
         TSZ = Targets.shape; del Targets, TM, TS
 
         # -------- Simulation Tensors: Features (34 Channels: 4 Target Histories + 10 Causal + 20 Pre-Scheduled/Seasonal Leads) -------- #
+        K1, K2, K3, K4 = min(1, HH), min(2, HH), min(3, HH), min(4, HH)
         Features = numpy.empty((NW, NTT, 34), dtype = numpy.float32)
         Features[..., 0]  = 0.5 * (UFO + AR)
         Features[..., 1]  = DTN
@@ -368,28 +370,28 @@ class SimulationEngine:
         Features[..., 11] = DS
         Features[..., 12] = EVL
         Features[..., 13] = PDZ
-        Features[..., 14] = Seasonality[1:1 + NW, TZ]
-        Features[..., 15] = Seasonality[4:4 + NW, TZ]
-        Features[..., 16] = SWR[2:2 + NW]
-        Features[..., 17] = SWF[2:2 + NW]
-        Features[..., 18] = EVS[1:1 + NW]
-        Features[..., 19] = EVS[2:2 + NW]
-        Features[..., 20] = EVS[3:3 + NW]
-        Features[..., 21] = EVS[4:4 + NW]
-        Features[..., 22] = PBL[1:1 + NW]
-        Features[..., 23] = PBL[2:2 + NW]
-        Features[..., 24] = PBL[3:3 + NW]
-        Features[..., 25] = PBL[4:4 + NW]
-        Features[..., 26] = WHZ[1:1 + NW]
-        Features[..., 27] = WHZ[2:2 + NW]
-        Features[..., 28] = WHZ[3:3 + NW]
-        Features[..., 29] = WHZ[4:4 + NW]
-        Features[..., 30] = BHZ[1:1 + NW]
-        Features[..., 31] = BHZ[2:2 + NW]
-        Features[..., 32] = BHZ[3:3 + NW]
-        Features[..., 33] = BHZ[4:4 + NW]
+        Features[..., 14] = Seasonality[K1:K1 + NW, TZ]
+        Features[..., 15] = Seasonality[K4:K4 + NW, TZ]
+        Features[..., 16] = SWR[K2:K2 + NW]
+        Features[..., 17] = SWF[K2:K2 + NW]
+        Features[..., 18] = EVS[K1:K1 + NW]
+        Features[..., 19] = EVS[K2:K2 + NW]
+        Features[..., 20] = EVS[K3:K3 + NW]
+        Features[..., 21] = EVS[K4:K4 + NW]
+        Features[..., 22] = PBL[K1:K1 + NW]
+        Features[..., 23] = PBL[K2:K2 + NW]
+        Features[..., 24] = PBL[K3:K3 + NW]
+        Features[..., 25] = PBL[K4:K4 + NW]
+        Features[..., 26] = WHZ[K1:K1 + NW]
+        Features[..., 27] = WHZ[K2:K2 + NW]
+        Features[..., 28] = WHZ[K3:K3 + NW]
+        Features[..., 29] = WHZ[K4:K4 + NW]
+        Features[..., 30] = BHZ[K1:K1 + NW]
+        Features[..., 31] = BHZ[K2:K2 + NW]
+        Features[..., 32] = BHZ[K3:K3 + NW]
+        Features[..., 33] = BHZ[K4:K4 + NW]
         del DMDR, AR, QD, VB, DTN, UFO, AV, NAV, QDC, DTC, SWR, SWF, EVL, EVS, PDZ, PBL, DS, WHZ, BHZ, TRF, W0, W1, PFG, PRN, Seasonality, AW, T
-        Features -= (FM := Features[:TC].mean(axis = 0)); Features /= (FS := numpy.maximum(Features[:TC].std(axis = (0, 1), keepdims = True), 1e-8))
+        Features -= (FM := Features[:TC].mean(axis = (0, 1), keepdims = True)); Features /= (FS := numpy.maximum(Features[:TC].std(axis = (0, 1), keepdims = True), 1e-8))
         self._Snapshot["Tensors"]["Features"], self._Snapshot["Tensors"]["Normalizations"]["Features"] = self._TF.Quantize(Features), (self._TF.Quantize(FM), self._TF.Quantize(FS))
         FSZ = Features.shape; del Features, FM, FS
         self._Log.Metrics("Tensors: Features: %s | Targets: %s | Tensor Memory: [%s] | Total Memory: [%s] | Tensor Time: [%s] | Total Time: [%s]", FSZ, TSZ, self._M.Split(), self._M.Total(), self._T.Split(), self._T.Elapsed())
@@ -447,27 +449,26 @@ class Adjudicator:
         self._Log, self._T, self._M, self._TF, self._Snapshot, self._Evaluations, self._Predictions, self._Manifest = Logger("Adjudicator", "ML"), Timer(), Memory(), Transforms(), Snapshot, Evaluations, Predictions[Snapshot["Instances"]["Trains"]["Timetable"]], {}
         self.Adjudicate()
 
-    # -------- Adjudicate -------- #
+# -------- Adjudicate -------- #
     def Adjudicate(self):
         self._Log.Metrics("Instances: Engines: %s | Wagons: %s | Trains: %s | Segments: %s | Stations: %s | Schedules: %s | Events: %s | Graph Nodes: %s", (E := (INS := self._Snapshot["Instances"])["Engines"])["Class"].size, (W := INS["Wagons"])["Class"].size, (TRN := INS["Trains"])["Type"].size, (SI := INS["Segments"])["Source"].size, (STN := INS["Stations"])["Code"].size, (SCH := INS["Schedules"])["Offsets"].size - 1, INS["Events"]["Name"].size, (ADJ := INS["Graph"]["Adjacency"]).shape[0])
         ATT, DET, SAT, UTL, TDIST = self._Predictions[:, 0], self._Predictions[:, 1], self._Predictions[:, 2], self._Predictions[:, 3], (SI["BC"] @ SI["Distance"][SI["PI"]])[TRN["Timetable"]]
         TM, TS = (NRM := self._Snapshot["Tensors"]["Normalizations"]["Targets"])[0].mean(axis=0), NRM[1].ravel()
-        SM, AM, DM = TM + 1.0 * TS, TM + 1.4 * TS, TM + 2.1 * TS
-        META, DRVM, NS = {}, numpy.array(Configuration["Adjudicator"]["Drivers"]), numpy.uint32(STN["Code"].size)
+        SM, AM, DM, META, DRVM, NS = TM + 1.0 * TS, TM + 1.4 * TS, TM + 2.1 * TS, {}, numpy.array(Configuration["Adjudicator"]["Drivers"]), numpy.uint32(STN["Code"].size)
 
         # -------- A1 [Scheduled / Immediate Withdrawal — RDSO Codal Life & Repeat-Failure Standard] -------- #
         PLC, FOR, CLS = numpy.concatenate([E["PLC"], W["PLC"]]), numpy.concatenate([E["FOR"], W["FOR"]]), numpy.concatenate([E["Class"], W["Class"] + E["Class"].max() + 1])
         IMM = (PLC >= 1.00) | ((PLC >= 0.95) & (FOR >= 3) & ((RT := FOR / numpy.maximum(PLC * numpy.concatenate([E["CL"], W["CL"]]) / 52.0, 1.0)) > 2.5 * (CRT := (numpy.bincount(CLS, weights=RT) / numpy.maximum(numpy.bincount(CLS), 1))[CLS])))
-        if (Q := numpy.flatnonzero(IMM | (PLC >= 0.96) | ((PLC >= 0.85) & (FOR >= 3) & (RT > 2.5 * CRT)) | numpy.isin(numpy.arange(PLC.size), (TEN := TRN["Engines"][:, 0])[ATT > DM[0]]))).size and (POOL := numpy.flatnonzero(~numpy.isin(numpy.arange(PLC.size), Q))).size:
+        EATT = numpy.zeros(PLC.size, dtype=numpy.float32); numpy.maximum.at(EATT, (TEN := TRN["Engines"][:, 0])[TM_E := TEN >= 0], ATT[TM_E])
+        if (Q := numpy.flatnonzero(IMM | (PLC >= 0.96) | ((PLC >= 0.85) & (FOR >= 3) & (RT > 2.5 * CRT)) | numpy.isin(numpy.arange(PLC.size), TEN[ATT > DM[0]]))).size and (POOL := numpy.flatnonzero(~numpy.isin(numpy.arange(PLC.size), Q))).size:
             Q, PSRT = Q[numpy.argsort(-(IMP1 := numpy.concatenate([E["HaulageTariff"][:, 1] * E["REKM"], W["HaulageTariff"][:, 1] * W["REKM"]]) / 52.0)[Q])], POOL[numpy.lexsort((PLC[POOL], CLS[POOL]))]
             self._Manifest["A1"] = {"ID": numpy.char.add("A1-", numpy.char.add(numpy.where(IE := Q < E["PLC"].size, "L", "W"), numpy.char.zfill(numpy.where(IE, IE.cumsum(), (~IE).cumsum()).astype(str), 4))), "Affected": (IDS := numpy.concatenate([E["RoadNumber"], W["WagonNumber"]]))[Q], "Recommendations": numpy.column_stack([IMM[Q].view(numpy.uint8), IDS[PSRT[numpy.searchsorted(CLS[PSRT], CLS[Q]).clip(0, PSRT.size - 1)]]])}
-            META["A1"] = (numpy.maximum(PLC[Q] / 0.96, numpy.where(numpy.isin(Q, TEN[ATT > DM[0]]), ATT[numpy.searchsorted(TEN, Q).clip(0, ATT.size - 1)] / max(float(DM[0]), 1e-6), 0.0)), numpy.where(IMM[Q], 2, 1).astype(numpy.uint8), numpy.where(IMM[Q] | (PLC[Q] >= 0.85), 4, 0).astype(numpy.uint8), IMP1[Q])
+            META["A1"] = (numpy.maximum(PLC[Q] / 0.96, EATT[Q] / max(float(DM[0]), 1e-6)), numpy.where(IMM[Q], 2, 1).astype(numpy.uint8), numpy.where(IMM[Q] | (PLC[Q] >= 0.85), 4, 0).astype(numpy.uint8), IMP1[Q])
         self._Log.Metrics("A1: ScheduledWithdrawal: [E: %s | W: %s] | ImmediateWithdrawal: [E: %s | W: %s]", ((SW := ~IMM[Q]) & (IE := Q < E["PLC"].size)).sum(), (SW & ~IE).sum(), (~SW & IE).sum(), (~SW & ~IE).sum())
 
         # -------- A2 [Loco Link — RDSO Zero-Defect Priority Coaching Traction Standard] -------- #
-        if (Q := numpy.flatnonzero((ATT > AM[0]) & (UTL > SM[3]) & (TRN["Priority"] <= 4) & (TEN > 0))).size and (AE := numpy.flatnonzero((E["PLC"] < 0.55) & (E["FOR"] == 0))).size:
-            Q = (Q := Q[numpy.argsort(-(IMP2 := E["HaulageTariff"][TEN, 1] * TDIST)[Q])])[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]
-            ESRT = AE[numpy.lexsort((E["PLC"][AE], E["Class"][AE]))]
+        if (Q := numpy.flatnonzero((ATT > AM[0]) & (UTL > SM[3]) & (TRN["Priority"] <= 4) & (TEN >= 0))).size and (AE := numpy.flatnonzero((E["PLC"] < 0.55) & (E["FOR"] == 0))).size:
+            Q, ESRT = (Q := Q[numpy.argsort(-(IMP2 := E["HaulageTariff"][TEN, 1] * TDIST)[Q])])[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]], AE[numpy.lexsort((E["PLC"][AE], E["Class"][AE]))]
             self._Manifest["A2"] = {"ID": numpy.char.add("A2-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": numpy.column_stack([numpy.broadcast_to(2, Q.size), E["RoadNumber"][ESRT[numpy.searchsorted(E["Class"][ESRT], E["Class"][TEN[Q]]).clip(0, ESRT.size - 1)]]])}
             META["A2"] = (ATT[Q] / max(float(AM[0]), 1e-6), numpy.full(Q.size, 1, dtype=numpy.uint8), numpy.zeros(Q.size, dtype=numpy.uint8), IMP2[Q])
         self._Log.Metrics("A2: LocoLink: %s", Q.size)
@@ -482,7 +483,7 @@ class Adjudicator:
         # -------- N3 [Route Diversion — IRPWM USFD IMR Critical Rail Defect & Mean Corridor Saturation] -------- #
         CSAT = (numpy.bincount(SI["PI"], weights=SI["BC"].T @ (numpy.bincount(TRN["Timetable"], weights=SAT, minlength=SI["BC"].shape[0]) / numpy.maximum(numpy.bincount(TRN["Timetable"], minlength=SI["BC"].shape[0]), 1)), minlength=SI["Source"].size) / numpy.maximum(numpy.bincount(SI["PI"], weights=SI["BC"].T @ numpy.ones(SI["BC"].shape[0]), minlength=SI["Source"].size), 1))[SI["PI"]]
         DIVT = numpy.zeros(TRN["Type"].size, dtype=bool)
-        if (Q := (FU := numpy.unique(SI["PI"], return_index=True)[1])[(SI["Screening"][FU] > 0.95) | (CSAT[FU] > DM[2])]).size and (Q := Q[numpy.unique(numpy.column_stack([D0 := numpy.minimum(SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]]), D1 := numpy.maximum(SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]])]), axis=0, return_index=True)[1]]).size:
+        if (Q := (FU := numpy.unique(SI["PI"], return_index=True)[1])[(SI["Screening"][FU] > 0.95) | (CSAT[FU] > DM[2])]).size and (Q := Q[numpy.unique(numpy.column_stack([numpy.minimum(SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]]), numpy.maximum(SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]])]), axis=0, return_index=True)[1]]).size:
             DIVT = ((SI["BC"] @ numpy.bincount(SI["PI"][Q], minlength=SI["BC"].shape[1])) > 0)[TRN["Timetable"]]
             self._Manifest["N3"] = {"ID": numpy.char.add("N3-S", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": numpy.column_stack([SI["Source"][SI["PI"][Q]], SI["Destination"][SI["PI"][Q]]]), "Recommendations": numpy.column_stack([numpy.broadcast_to(5, Q.size), numpy.fromiter((ADJ.indices[ADJ.indptr[S] + numpy.argmin(SI["SCTR"][SI["SO"][numpy.searchsorted(SI["SK"], numpy.minimum(S, (NBRS := ADJ.indices[ADJ.indptr[S]:ADJ.indptr[S+1]])) * NS + numpy.maximum(S, NBRS))]])] for S in SI["Source"][SI["PI"][Q]]), dtype=int, count=Q.size)])}
             META["N3"] = (numpy.maximum(SI["Screening"][Q] / 0.95, CSAT[Q] / max(float(DM[2]), 1e-6)), numpy.full(Q.size, 2, dtype=numpy.uint8), numpy.where(SI["Screening"][Q] > 0.95, 5, 2).astype(numpy.uint8), SI["Distance"][SI["PI"][Q]] * numpy.maximum(CSAT[Q], 1.0))
@@ -502,7 +503,7 @@ class Adjudicator:
         self._Log.Metrics("N2: TrafficRegulation: %s", Q.size)
 
         # -------- S1 [Crossing Priority — IR GR 4.02 Precedence at Loop Stations] -------- #
-        PTIDX = numpy.searchsorted(SCH["Offsets"][1:], (SIDX := numpy.lexsort((SCH["Arrival"], SCH["Station"]))), side="right"); Q = numpy.empty(0, dtype=numpy.intp)
+        PTIDX, Q = numpy.searchsorted(SCH["Offsets"][1:], (SIDX := numpy.lexsort((SCH["Arrival"], SCH["Station"]))), side="right"), numpy.empty(0, dtype=numpy.intp)
         if (CM := (numpy.diff(SCH["Station"][SIDX]) == 0) & (SCH["Arrival"][SIDX][1:] < SCH["Departure"][SIDX][:-1])).any():
             PA, PB = PTIDX[:-1][CM], PTIDX[1:][CM]; LO = numpy.where((PRI := TRN["Priority"][(FR := numpy.searchsorted(TRN["Timetable"], numpy.arange(SCH["Offsets"].size - 1)))] * (1.0 + numpy.maximum(DET[FR], 0.0)) / (1.0 + numpy.maximum(SAT[FR], 0.0)))[PA] > PRI[PB], PA, PB); HI = numpy.where(LO == PA, PB, PA)
             if (VG := (DET[FR[HI]] > AM[1]) | (SAT[FR[HI]] > AM[2])).any():
@@ -514,9 +515,8 @@ class Adjudicator:
         self._Log.Metrics("S1: CrossingPriority: %s", Q.size)
 
         # -------- S2 [Rake Augmentation — IR Coaching (24-Coach / EPL) & Freight (58-Wagon) Load Factor Link] -------- #
-        CUR = TRN["WagonComposition"][:TRN["Type"].size].sum(axis=1).ravel()
-        EPL = numpy.maximum(12, numpy.minimum.reduceat((STN["EPL"][SCH["Station"]] // 24).clip(12, 24), SCH["Offsets"][:-1]))[TRN["Timetable"]] if "EPL" in STN else 24
-        RMAX, RMIN = numpy.where(IFR := (TRN["Priority"] >= 8), 58, EPL), numpy.where(IFR, 30, 12)
+        CUR, EPL = TRN["WagonComposition"][:TRN["Type"].size].sum(axis=1).ravel(), (numpy.maximum(12, numpy.minimum.reduceat((STN["EPL"][SCH["Station"]] // 24).clip(12, 24), SCH["Offsets"][:-1]))[TRN["Timetable"]] if "EPL" in STN else 24)
+        RMAX, RMIN = numpy.where(IFR := numpy.char.startswith(self._Snapshot["Encodings"]["Configuration"]["ServiceNames"]["Reverse"], "Freight")[TRN["Service"]], 58, EPL), numpy.where(IFR, 30, 12)
         if (Q := (Q := numpy.flatnonzero((DELTA := numpy.where(UTL > 0.92, numpy.minimum(RMAX, CUR + numpy.ceil((UTL - 0.92) * CUR)), numpy.where((UTL < 0.35) & (CUR > RMIN), numpy.maximum(RMIN, CUR - numpy.ceil((0.35 - UTL) * CUR)), CUR)) - CUR) != 0))[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]).size:
             WCS = TRN["WagonComposition"][Q].tocsr()
             Q, WDOM = Q[(ORD := numpy.argsort(-(IMP2S := numpy.abs(DELTA[Q]) * TDIST[Q] * (numpy.bincount(W["Class"], weights=W["HaulageTariff"][:, 1]) / numpy.maximum(numpy.bincount(W["Class"]), 1))[(WDOM := numpy.fromiter((WCS.indices[WCS.indptr[I]:WCS.indptr[I+1]][WCS.data[WCS.indptr[I]:WCS.indptr[I+1]].argmax()] for I in range(Q.size)), dtype=int, count=Q.size))])))], WDOM[ORD]
@@ -532,8 +532,7 @@ class Adjudicator:
         self._Log.Metrics("S3: RecoveryAllowance: %s", Q.size)
 
         # -------- S4 [Crew Staging — IR HOER 9-Hour Duty Notice / 10-Hour Running Limit] -------- #
-        CRWCUM = numpy.maximum.accumulate(numpy.where(numpy.isin(SCH["Station"], numpy.flatnonzero(STN["Category"] >= 3)), numpy.arange(SCH["Station"].size), 0))
-        DUTY = ((SCH["Arrival"][SCH["Offsets"][1:] - 1] - SCH["Departure"][SCH["Offsets"][:-1]]) % 1440)[TRN["Timetable"]] + SI["TF"][TRN["Timetable"], 0] * DET
+        CRWCUM, DUTY = numpy.maximum.accumulate(numpy.where(numpy.isin(SCH["Station"], numpy.flatnonzero(STN["Category"] >= 3)), numpy.arange(SCH["Station"].size), 0)), ((SCH["Arrival"][SCH["Offsets"][1:] - 1] - SCH["Departure"][SCH["Offsets"][:-1]]) % 1440)[TRN["Timetable"]] + SI["TF"][TRN["Timetable"], 0] * DET
         if (Q := numpy.flatnonzero((DET > SM[1]) & (DUTY >= 540.0))).size:
             Q = Q[numpy.unique(TRN["TrainNo"][Q], return_index=True)[1]]
             self._Manifest["S4"] = {"ID": numpy.char.add("S4-T", numpy.char.zfill(numpy.arange(1, Q.size + 1).astype(str), 4)), "Affected": TRN["TrainNo"][Q], "Recommendations": numpy.column_stack([numpy.broadcast_to(10, Q.size), SCH["Station"][CRWCUM[SCH["Offsets"][1:][TRN["Timetable"][Q]] - 1]]])}

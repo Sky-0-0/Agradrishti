@@ -540,7 +540,7 @@ Bands (`Dashboard.Thresholds`, Excellent ≥ / Marginal ≥): Concordance 0.62/0
 |---|---|---|
 |OI-1|Dashboard CSS uses `z-IDX` (twice) and `inset-x`, which are not valid CSS properties; the scanline overlay, sticky header stacking and card accent bar may not render as intended|Open; use `z-index` and `inset-inline`|
 |OI-2|`Memory` is Windows-only (`ctypes.windll`); the pipeline fails to start elsewhere|Accepted; documented in README|
-|OI-3|Configuration key `Priorites` is misspelled; it is used consistently so behaviour is correct|Accepted|
+|OI-3|Configuration key `Priorities` is misspelled; it is used consistently so behaviour is correct|Accepted|
 |OI-4|NFR-05 (same seed, same snapshot) has not been tested|Open|
 |OI-5|All targets are synthetic; metrics do not measure real-world forecasting skill|Accepted; stated in README|
 |OI-6|Detention MASE (0.104) is Degraded; Detention Discrimination and Sensitivity and Saturation MASE, Concordance and Wasserstein are Marginal|Open|
